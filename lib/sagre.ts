@@ -454,6 +454,52 @@ export async function getSchede(): Promise<Sagra[]> {
   return [...perScheda.values()].map((e) => edizioneCorrente(e));
 }
 
+// --- date di modifica, per il lastmod della sitemap ---
+
+// Letto a parte, e non dentro ArchivioFile, perché il campo non deve finire
+// nei record Sagra: la rotta /api/archivio li riserializza così come sono, e
+// "modificato" lo scrive soltanto la GitHub Action, che ha in mano le due
+// versioni dell'archivio da confrontare.
+const ModificheArchivio = z.object({
+  sagre: z.array(z.object({ id: z.number(), modificato: z.string().optional() })),
+});
+
+let modifichePerId: Map<number, string> | undefined;
+
+/** Oggi come "YYYY-MM-DD", in Italia: su Vercel il server gira in UTC. */
+function oggiInItalia(): string {
+  // en-CA formatta già come YYYY-MM-DD.
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+}
+
+/**
+ * Il giorno ("YYYY-MM-DD") in cui il contenuto di questo record è cambiato
+ * l'ultima volta, o in cui è comparso. Lo registra ogni notte la GitHub Action
+ * dell'archivio nel campo "modificato".
+ *
+ * Un record che l'archivio non ha ancora è arrivato dall'API dopo l'ultimo giro
+ * della Action, quindi nelle ultime 24 ore: per lui vale oggi. Allo stesso modo
+ * una modifica arrivata oggi dall'API si vede qui solo dal giro di stanotte.
+ */
+export function dataModifica(s: Pick<Sagra, "id">): string {
+  modifichePerId ??= new Map(
+    (ModificheArchivio.safeParse(archivioJson).data?.sagre ?? []).flatMap((r) =>
+      r.modificato ? [[r.id, r.modificato] as const] : [],
+    ),
+  );
+  return modifichePerId.get(s.id) ?? oggiInItalia();
+}
+
+/**
+ * Per le pagine che elencano solo le sagre non ancora concluse: il giorno in
+ * cui questa sagra ne è uscita (quello dopo la fine), se è già passato.
+ */
+export function dataUscitaDagliElenchi(s: Sagra, adesso: Date = new Date()): string | null {
+  if (!eConclusa(s, adesso)) return null;
+  const fine = s.data_fine ?? s.data_inizio!;
+  return toISO(new Date(fine.getFullYear(), fine.getMonth(), fine.getDate() + 1));
+}
+
 // --- sagre vicine ---
 
 function distanzaKm(a: { lat: number; leng: number }, b: { lat: number; leng: number }): number {

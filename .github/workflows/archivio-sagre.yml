@@ -30,6 +30,26 @@ jobs:
         run: |
           python3 <<'PY' >> "$GITHUB_OUTPUT"
           import json, sys
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          # "modificato" è il giorno (ora italiana) dell'ultima modifica di
+          # contenuto di una sagra, o della sua comparsa: diventa il lastmod
+          # della sitemap. Lo scrive solo questo job, l'unico che ha in mano
+          # le due versioni da confrontare; la rotta /api/archivio non lo
+          # restituisce.
+          oggi = datetime.now(ZoneInfo("Europe/Rome")).date().isoformat()
+
+          def senza_modificato(s):
+              return {k: v for k, v in s.items() if k != "modificato"}
+
+          # Il contenuto che si vede nella pagina: slug e scheda sono congelati
+          # e non cambiano la pagina; un campo assente vale quanto un null.
+          def contenuto(s):
+              return {
+                  k: v for k, v in s.items()
+                  if k not in ("slug", "scheda", "modificato") and v is not None
+              }
 
           nuovo = json.load(open("/tmp/archivio.json"))
           if not isinstance(nuovo.get("sagre"), list) or not nuovo["sagre"]:
@@ -58,8 +78,13 @@ jobs:
           inserite = set(nuove) - set(vecchie)
           aggiornate = {
               id_sagra for id_sagra in set(vecchie) & set(nuove)
-              if vecchie[id_sagra] != nuove[id_sagra]
+              if senza_modificato(vecchie[id_sagra]) != senza_modificato(nuove[id_sagra])
           }
+
+          for id_sagra, s in nuove.items():
+              v = vecchie.get(id_sagra)
+              invariata = v is not None and "modificato" in v and contenuto(v) == contenuto(s)
+              s["modificato"] = v["modificato"] if invariata else oggi
 
           if not inserite and not aggiornate:
               print("cambiato=no")
