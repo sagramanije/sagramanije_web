@@ -20,7 +20,6 @@ export default async function SezioneRoulette() {
     slug: s.slug,
     citta: s.citta,
     provincia: s.provincia,
-    category: s.category,
     locandinaUrl: locandinaProxyUrl(s, "card"),
     dataFormatted: formatIntervallo(s),
   }));
