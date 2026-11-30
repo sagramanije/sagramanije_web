@@ -1,8 +1,8 @@
 import { Calendar, MapPin } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import type { Sagra } from "../../lib/sagre";
 import { eMercatino, formatIntervallo, locandinaProxyUrl } from "../../lib/sagre";
+import ImmagineFade from "./immagine-fade";
 import StripedPlaceholder from "./striped-placeholder";
 
 // Card di una sagra vera (dall'API), nello stesso stile delle card mockup.
@@ -18,7 +18,7 @@ export default function EventCard({ sagra }: { sagra: Sagra }) {
         <StripedPlaceholder />
         {locandina ? (
           // La versione invalida la cache se l'origine assegna una nuova immagine.
-          <Image
+          <ImmagineFade
             src={locandina}
             alt={`Locandina: ${sagra.nome_sagra}`}
             fill

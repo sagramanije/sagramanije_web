@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   openGraph: { ...OG_DEFAULTS, title: titolo, description: descrizione, url: "/fornacella" },
 };
 // La pagina è notturna: la barra del browser su mobile si intona alla scena.
-export const viewport: Viewport = { themeColor: "#0e0a12" };
+export const viewport: Viewport = { themeColor: "#181b17" };
 
 export default function Pagina() {
   return <main className="forno">

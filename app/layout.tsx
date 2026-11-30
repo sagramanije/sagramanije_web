@@ -45,6 +45,10 @@ export default async function RootLayout({
       data-tema={(await temaNatalizio()) ? "natale" : "classico"}
       className={`${bricolage.variable} ${jakarta.variable} h-full antialiased`}
     >
+      <head>
+        {/* Senza JS onLoad non scatta: le immagini in dissolvenza vanno mostrate subito. */}
+        <noscript><style>{".immagine-fade{opacity:1}"}</style></noscript>
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

@@ -1,14 +1,13 @@
 /* La Fornacella: una sera di sagra in piazza, con la brace al centro. */
 .forno {
-  --notte: #0e0a12;
+  --notte: #181b17;
   --oro: #ffc96b;
   --oro-vivo: #ffe2a0;
   --brace: #ff6a26;
   --crema: #fff3e0;
   --tenue: #c9b5a2;
-  --vetro: rgb(24 15 14 / .62);
   --bordo: rgb(255 205 150 / .16);
-  --superficie: #1d1513;
+  --superficie: #26221b;
   --linea: rgb(255 230 200 / .1);
   position: relative;
   min-height: 100svh;
@@ -21,14 +20,72 @@
 .forno-nav {
   position: absolute; inset: 0 0 auto; z-index: 20;
   display: flex; align-items: center; justify-content: space-between; gap: .5rem;
-  min-height: 56px; padding: 0 max(1rem, calc((100% - 1160px) / 2));
-  background: linear-gradient(rgb(8 6 10 / .85), transparent);
+  min-height: 56px; padding: 0 max(1rem, calc((100% - 1120px) / 2));
+  border-bottom: 1px solid var(--linea); background: var(--notte);
 }
 .forno-nav > a:last-child, .forno-link {
   font-size: .875rem; font-weight: 700; color: var(--oro);
   text-decoration: underline; text-underline-offset: .23em;
 }
 .forno :focus-visible { outline-color: var(--oro); }
+
+/* ---------- ingresso al gioco ---------- */
+.forno-gioco[data-ingresso="true"] {
+  grid-template-columns: minmax(0, 70rem);
+  gap: 1.1rem;
+  padding-block: calc(56px + clamp(1rem, 3vw, 2.5rem)) 3rem;
+}
+.forno-ingresso {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  overflow: hidden; border-radius: 1.15rem;
+  background: #f4e8d2; color: #282c22;
+}
+.forno-introduzione {
+  align-self: center; min-width: 0; padding: clamp(1.4rem, 4.5vw, 3.8rem);
+}
+.forno-introduzione :focus-visible { outline-color: #93432e; }
+.forno-introduzione h1 {
+  font: 750 clamp(2.55rem, 1.75rem + 3.6vw, 4.75rem)/.94 var(--font-bricolage), Georgia, serif;
+  letter-spacing: -.055em; text-wrap: balance;
+}
+.forno-introduzione h1 em {
+  color: #93432e; font: italic 400 .96em/1 Georgia, serif; letter-spacing: -.07em;
+}
+.forno-introduzione > p:not(.forno-tastiera) {
+  margin-top: 1.1rem; max-width: 34ch; color: #615244; line-height: 1.55;
+}
+.forno-passi {
+  display: grid; gap: .4rem; margin-block: 1.15rem 1.25rem;
+  padding-block: .8rem; border-block: 1px solid #d8c6a9;
+  color: #615244; font-size: .9rem; line-height: 1.5;
+}
+.forno-passi b { color: #282c22; }
+.forno-avvio { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.forno-avvio .forno-azione {
+  border-radius: 99rem; padding-inline: 1.25rem;
+  background: #25382e; color: #fff4e3;
+}
+.forno-avvio .forno-azione:hover:not(:disabled) { background: #374e41; }
+.forno-suono {
+  display: grid; place-items: center; width: 3.125rem; height: 3.125rem;
+  border: 1px solid #b8a589; border-radius: 50%; cursor: pointer;
+}
+.forno-suono:hover { background-color: #e9d9bc; }
+.forno-tastiera {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+  margin-top: .8rem; color: #615244; font-size: .79rem;
+}
+.forno-tastiera kbd {
+  display: grid; place-items: center; min-width: 1.28rem; height: 1.3rem;
+  border: 1px solid #c8b594; border-radius: .27rem;
+  color: #282c22; font-size: .76rem; font-weight: 700;
+}
+.forno-copertina { min-height: 100%; position: relative; background: #2a221e; }
+.forno-copertina img { object-fit: cover; object-position: 52% 54%; }
+.forno-gioco[data-ingresso="true"] .tabellone {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start; position: static; padding-top: 0;
+}
 
 /* Durante conto alla rovescia e servizio la pagina non scorre:
    body fisso + touch-action sul banco, così un tocco
@@ -48,12 +105,11 @@ html.forno-bloccato body { position: fixed; inset: 0; overflow: hidden; overscro
 .scena-cielo {
   position: absolute; inset: 0;
   background:
-    radial-gradient(ellipse 70% 38% at 50% 64svh, rgb(255 110 40 / .28), transparent 70%),
-    linear-gradient(#0b0d1c 0, #160f22 28svh, #2a1416 62svh, #170d0c 100svh, var(--notte) 140svh);
+    radial-gradient(ellipse 70% 44% at 50% 62svh, rgb(208 93 40 / .24), transparent 70%),
+    linear-gradient(#181b17 0, #28241f 42svh, #251c16 72svh, var(--notte) 125svh);
 }
-.bokeh { position: absolute; border-radius: 50%; opacity: .18; filter: blur(10px); animation: respiro 7s ease-in-out infinite; }
 .scena-paese { position: absolute; left: 0; right: 0; top: calc(50svh - 150px); width: 100%; height: 220px; }
-.scena-paese path { fill: #0c0810; }
+.scena-paese path { fill: #191612; }
 .scena-paese .finestra { fill: #ffb760; opacity: .55; }
 .scena-luminarie { position: absolute; top: 46px; left: 0; width: 100%; height: var(--alt-luminarie); }
 .scena-luminarie path { fill: none; stroke: #3a2b26; stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
@@ -81,8 +137,7 @@ html.forno-bloccato body { position: fixed; inset: 0; overflow: hidden; overscro
 .hud { display: grid; grid-template-columns: 1fr 1.5fr 1fr auto; gap: .45rem; align-items: stretch; }
 .hud > * {
   display: grid; align-content: center; min-height: 54px; padding: .35rem .7rem;
-  background: var(--vetro); border: 1px solid var(--bordo); border-radius: 14px;
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  background: var(--superficie); border: 1px solid var(--bordo); border-radius: 12px;
 }
 .hud small { font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tenue); }
 .hud b { font: 750 1.45rem/1.05 var(--font-bricolage), sans-serif; font-variant-numeric: tabular-nums; }
@@ -376,28 +431,12 @@ html.forno-bloccato body { position: fixed; inset: 0; overflow: hidden; overscro
 }
 .sipario[data-tipo="conto"] { background: rgb(10 6 9 / .35); backdrop-filter: none; -webkit-backdrop-filter: none; gap: .2rem; }
 .sipario-occhiello { font-size: .75rem; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; color: var(--oro); }
-/* Carte dei sipari: superfici piene, un solo accento (l'oro), niente sfumature. */
-.intro-carta, .fine-carta {
+/* La carta del risultato riprende le superfici del tabellone. */
+.fine-carta {
   display: grid; width: min(100%, 24rem); padding: 1.6rem 1.4rem 1.3rem; border-radius: 20px;
   background: var(--superficie); border: 1px solid var(--bordo); box-shadow: 0 24px 48px -16px #000;
   animation: sale .45s cubic-bezier(.2, 1.2, .4, 1);
 }
-.intro-carta { justify-items: start; text-align: left; }
-.intro-carta h1 {
-  margin: .35rem 0 .5rem; font: 800 clamp(2.5rem, 11vw, 3.4rem)/.95 var(--font-bricolage), Georgia, serif;
-  letter-spacing: -.05em; color: var(--crema);
-}
-.sipario-sotto { font-size: 1rem; line-height: 1.45; color: var(--tenue); }
-.passi { display: grid; width: 100%; margin: 1.2rem 0 1.3rem; border-top: 1px solid var(--linea); counter-reset: passo; }
-.passi li {
-  display: grid; grid-template-columns: 1.6rem 1fr; column-gap: .75rem; align-items: baseline;
-  padding: .7rem 0; border-bottom: 1px solid var(--linea); font-size: .92rem; line-height: 1.35; color: var(--tenue);
-  counter-increment: passo;
-}
-.passi li::before { content: counter(passo); font: 800 .95rem var(--font-bricolage), sans-serif; color: var(--oro); }
-.passi b { color: var(--crema); font-weight: 750; }
-.intro-carta .forno-azione { width: 100%; min-height: 54px; font-size: 1.05rem; }
-.sipario-nota { margin-top: .8rem; justify-self: center; font-size: .78rem; color: var(--tenue); }
 .conto {
   font: 800 clamp(6rem, 30vw, 11rem)/1 var(--font-bricolage), sans-serif; color: var(--oro-vivo);
   text-shadow: 0 0 40px rgb(255 140 50 / .9), 0 6px 0 rgb(80 25 5 / .8);
@@ -446,8 +485,7 @@ html.forno-bloccato body { position: fixed; inset: 0; overflow: hidden; overscro
 /* ---------- tabellone ---------- */
 .tabellone { display: grid; gap: 1rem; align-content: start; }
 .tabellone-classifica, .tabellone-regole {
-  padding: 1.1rem 1.15rem; border-radius: 20px; background: var(--vetro); border: 1px solid var(--bordo);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  padding: 1.1rem 1.15rem; border-radius: .9rem; background: var(--superficie); border: 1px solid var(--bordo);
 }
 .tabellone-classifica header { display: flex; gap: .7rem; align-items: center; margin-bottom: .7rem; }
 .tabellone-classifica header svg { flex: none; color: var(--oro); filter: drop-shadow(0 0 10px rgb(255 190 90 / .5)); }
@@ -471,15 +509,23 @@ html.forno-bloccato body { position: fixed; inset: 0; overflow: hidden; overscro
 .elenco b { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--oro); }
 .tabellone-mio { margin-top: .7rem; padding-top: .7rem; border-top: 1px dashed rgb(255 200 140 / .25); font-size: .9rem; }
 .tabellone-mio b { color: var(--oro); }
-.tabellone details { margin-top: .6rem; }
-.tabellone-regole { margin-top: 0; }
+.tabellone-classifica details { margin-top: .6rem; }
 .tabellone-regole p { margin-top: .6rem; font-size: .92rem; line-height: 1.5; color: var(--tenue); }
 .forno summary { font-weight: 750; cursor: pointer; padding-block: .3rem; }
 
 /* ---------- schermi grandi: classifica accanto al banco ---------- */
 @media (min-width: 1100px) {
   .forno-gioco { grid-template-columns: minmax(0, 760px) 320px; gap: 2.5rem; }
-  .tabellone { position: sticky; top: 72px; padding-top: 6.5rem; }
+  .tabellone { position: sticky; top: 72px; padding-top: .6rem; }
+}
+@media (max-width: 47.99rem) {
+  .forno-ingresso { grid-template-columns: minmax(0, 1fr); }
+  .forno-copertina { grid-row: 1; min-height: 0; height: clamp(9rem, 44vw, 16rem); }
+  .forno-introduzione h1 { text-wrap: wrap; }
+  .forno-gioco[data-ingresso="true"] .tabellone { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .forno-tastiera { display: none; }
 }
 @media (hover: hover) and (pointer: fine) {
   .spiedo kbd {
@@ -490,6 +536,7 @@ html.forno-bloccato body { position: fixed; inset: 0; overflow: hidden; overscro
 }
 @media (max-width: 520px) {
   .forno-gioco { padding-inline: .75rem; }
+  .forno-nav > a:last-child { font-size: .78rem; }
   .hud { gap: .35rem; }
   .hud > * { padding: .3rem .5rem; min-height: 50px; }
   .hud b { font-size: 1.2rem; }

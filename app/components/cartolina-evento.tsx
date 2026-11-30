@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { Maximize2, Sun } from "lucide-react";
 import { useState } from "react";
+import ImmagineFade from "./immagine-fade";
 
 type Props = { locandina: string | null; nome: string; mercatino: boolean };
 
@@ -13,7 +14,7 @@ export default function CartolinaEvento({ locandina, nome, mercatino }: Props) {
       <a href={locandina} target="_blank" rel="noopener noreferrer" className="evento-locandina"
         aria-label={`Apri la locandina di ${nome} in una nuova scheda`}>
         <figure className="cartolina">
-          <Image src={locandina} alt={`Locandina ufficiale di ${nome}`} width={640} height={640}
+          <ImmagineFade src={locandina} alt={`Locandina ufficiale di ${nome}`} width={640} height={640}
             loading="eager" onError={() => setIndisponibile(true)}
             onLoad={({ currentTarget }) => {
               // Il proxy restituisce un pixel trasparente quando l'originale è scaduto.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
+import Image from "next/image";
 import { Flame, MessageCircle, RotateCcw, Trophy, Volume2, VolumeX } from "lucide-react";
 import type { Classifica, Riga } from "../../lib/classifica-fornacella";
 import { braceCalda, DURATA, LIMITE_TOCCHI, meseDiGara, nomeMese, POSTI, Servizio, type Taglio, type Tocco } from "../../lib/fornacella";
@@ -43,10 +44,6 @@ const SCINTILLE = Array.from({ length: 20 }, () => ({
   x: tondo(4 + caso() * 92), durata: tondo(1.8 + caso() * 2.4), ritardo: tondo(-caso() * 4),
   deriva: tondo((caso() - .5) * 70), scala: tondo(.5 + caso() * .9),
 }));
-const BOKEH = Array.from({ length: 14 }, (_, i) => ({
-  x: tondo(caso() * 100), y: tondo(18 + caso() * 40), r: tondo(14 + caso() * 46),
-  tinta: ["#ffb35c", "#ff7a3d", "#ffe2a3", "#f25c54"][i % 4], ritardo: tondo(-caso() * 6),
-}));
 function lampadine(p0: number[], p1: number[], p2: number[], quante: number) {
   return Array.from({ length: quante }, (_, k) => {
     const t = (k + .5) / quante;
@@ -63,8 +60,6 @@ const LUMINARIE = [
 function Scena() {
   return <div className="scena" aria-hidden="true">
     <div className="scena-cielo" />
-    {BOKEH.map((b, i) => <span key={i} className="bokeh" style={{ left: b.x + "%", top: b.y + "%",
-      width: b.r, height: b.r, background: b.tinta, animationDelay: b.ritardo + "s" }} />)}
     <svg className="scena-paese" viewBox="0 0 1000 220" preserveAspectRatio="xMidYMax slice">
       <path d="M0 220V150l60-24 50 16 70-40 40 20V96l18-14 18 14v26l46-30 60 36 34-12 26 14V60l14-22 14 22v70l40-24 54 28 46-34 64 30 40-14 30 18 50-40 42 30 34-18 70 30 80-16v134Z" />
       {[[248, 118], [262, 118], [470, 150], [486, 150], [700, 148], [830, 160]].map(([x, y], i) =>
@@ -221,7 +216,7 @@ export default function Fornacella() {
   useEffect(() => {
     if (!bloccaScroll) return;
     // Il banco sta tutto in un viewport partendo dall'alto: si torna in cima e poi si fissa il body.
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: "instant" });
     document.documentElement.classList.add("forno-bloccato");
     return () => document.documentElement.classList.remove("forno-bloccato");
   }, [bloccaScroll]);
@@ -305,6 +300,9 @@ export default function Fornacella() {
   }
 
   const attivo = stato === "gioco";
+  const ingresso = stato === "pronto" || stato === "accensione";
+  const IconaAudio = muto ? VolumeX : Volume2;
+  const etichettaAudio = muto ? "Attiva i suoni" : "Disattiva i suoni";
   const accesa = stato === "accensione" || stato === "conto" || attivo;
   const finale = useConteggio(gara.punti, stato === "fine");
   const caldo = mese ? braceCalda(mese) : null;
@@ -317,9 +315,32 @@ export default function Fornacella() {
   const bannerFase = attivo && faseCorrente > 0 && gara.tempo - faseCorrente * 15000 < 1800;
   const bannerAvviso = attivo && gara.avvisoFino > gara.tempo;
 
-  return <div className="forno-gioco" data-stato={stato}>
-    <Scena />
-    <section className="palco" aria-label="Banco di cottura">
+  return <div className="forno-gioco" data-stato={stato} data-ingresso={ingresso}>
+    {!ingresso && <Scena />}
+    {ingresso ? <section className="forno-ingresso" aria-labelledby="titolo-fornacella">
+      <div className="forno-introduzione">
+        <h1 id="titolo-fornacella">La <em>Fornacella</em></h1>
+        <p>Hai {DURATA / 1000} secondi per cuocere gli arrosticini e completare le comande.</p>
+        <ul className="forno-passi">
+          <li><b>Gira</b> lo spiedino quando la barra entra nella zona dorata.</li>
+          <li><b>Servilo</b> quando anche il secondo lato è cotto.</li>
+        </ul>
+        <div className="forno-avvio">
+          <button type="button" className="forno-azione" disabled={stato === "accensione"} onClick={accendi}>
+            <Flame size={19} aria-hidden="true" />{stato === "accensione" ? "Accensione…" : "Accendi la brace"}
+          </button>
+          <button type="button" className="forno-suono" onClick={cambiaAudio} title={etichettaAudio}
+            aria-label={etichettaAudio} aria-pressed={!muto}>
+            <IconaAudio size={19} aria-hidden="true" />
+          </button>
+        </div>
+        <p className="forno-tastiera">Da tastiera <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></p>
+      </div>
+      <div className="forno-copertina" aria-hidden="true">
+        <Image src="/fornacella-brace.webp" alt="" fill unoptimized fetchPriority="high"
+          sizes="(max-width: 767px) 100vw, (max-width: 1152px) 50vw, 575px" />
+      </div>
+    </section> : <section className="palco" aria-label="Banco di cottura">
       <div className="hud">
         <div className="hud-punti"><small>Punti</small><b>{punti(gara.punti)}</b></div>
         <div className="hud-tempo" data-urgente={attivo && resto <= 10_000}>
@@ -331,8 +352,8 @@ export default function Fornacella() {
           <Flame size={18} aria-hidden="true" /><b>×{gara.combo}</b><small>combo</small>
         </div>
         <button type="button" className="hud-audio" onClick={cambiaAudio}
-          aria-label={muto ? "Attiva i suoni" : "Disattiva i suoni"} aria-pressed={!muto}>
-          {muto ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
+          aria-label={etichettaAudio} aria-pressed={!muto}>
+          <IconaAudio size={18} aria-hidden="true" />
         </button>
       </div>
 
@@ -403,23 +424,6 @@ export default function Fornacella() {
         messaggio || "Tocca gli spiedini quando appare Gira! o Servi!"}</p>
       {attivo && messaggio && <p className="forno-allenamento">Allenamento</p>}
 
-      {(stato === "pronto" || stato === "accensione") && <div className="sipario" data-tipo="intro">
-        <div className="intro-carta">
-          <p className="sipario-occhiello">Il gioco di Sagramanije</p>
-          <h1>La Fornacella</h1>
-          <p className="sipario-sotto">Hai 45 secondi per cuocere gli arrosticini e servire la piazza.</p>
-          <ol className="passi">
-            <li><span><b>Gira</b> lo spiedino quando la barra entra nella zona dorata.</span></li>
-            <li><span><b>Servilo</b> sul secondo lato, prima che bruci.</span></li>
-            <li><span><b>Completa la comanda</b> in tempo per il bonus.</span></li>
-          </ol>
-          <button className="forno-azione" disabled={stato === "accensione"} onClick={accendi}>
-            <Flame size={19} aria-hidden="true" />{stato === "accensione" ? "Accensione…" : "Accendi la brace"}
-          </button>
-          <p className="sipario-nota">{stagioneLista ? "Classifica di " + nomeMese(stagioneLista) : "Classifica mensile"} · da tastiera 1 2 3</p>
-        </div>
-      </div>}
-
       {stato === "conto" && <div className="sipario" data-tipo="conto" aria-live="assertive">
         <span key={conto} className="conto">{conto}</span>
         <p>Scalda la brace…</p>
@@ -453,7 +457,7 @@ export default function Fornacella() {
           </div>
         </div>
       </div>}
-    </section>
+    </section>}
 
     <aside className="tabellone">
       <section className="tabellone-classifica" aria-labelledby="titolo-classifica">
@@ -470,9 +474,9 @@ export default function Fornacella() {
         {!!lista?.precedente.length && <details><summary>Podio di {nomeMese(lista.mesePrecedente)}</summary>
           <Elenco righe={lista.precedente} /></details>}
       </section>
-      <details className="tabellone-regole"><summary>Come si gioca</summary>
-        <p>Gira ogni spiedino e poi servilo quando la barra entra nella zona dorata. Tre cotture riuscite di fila portano la combo a ×3.</p>
-        <p>Ogni 15 secondi il servizio accelera. Il fegato cuoce prima e completare una comanda in anticipo dà punti extra.</p>
+      <details className="tabellone-regole" open={ingresso}><summary>Come si gioca</summary>
+        <p>Tre cotture riuscite di fila portano la combo a ×3. Il fegato cuoce prima.</p>
+        <p>Completa le comande in tempo per il bonus. Ogni 15 secondi il servizio accelera.</p>
         {caldo !== null && <p>Questo mese la brace sotto lo spiedino di {["sinistra", "centro", "destra"][caldo]} cuoce più in fretta. Il primo del mese inizia una nuova classifica.</p>}
         <p>Da computer puoi giocare con i tasti 1, 2 e 3 (oppure A, S e D).</p>
       </details>

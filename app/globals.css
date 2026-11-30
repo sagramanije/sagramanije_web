@@ -39,10 +39,18 @@ body {
   color: #fff;
 }
 
+/* Dissolvenza delle immagini remote (vedi components/immagine-fade.tsx). */
+.immagine-fade {
+  opacity: 0;
+  transition: opacity .45s ease-out;
+}
+.immagine-fade[data-caricata] { opacity: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
+  .immagine-fade { transition: none; }
 }
 
 :root {

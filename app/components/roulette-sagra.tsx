@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import ImmagineFade from "./immagine-fade";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, MapPin } from "lucide-react";
 import styles from "./roulette-sagra.module.css";
@@ -85,7 +85,7 @@ export default function RouletteSagra({ sagre }: { sagre: SagraRouletteItem[] })
           <div className={styles.risultato} key={vincitore.id}>
             {vincitore.locandinaUrl && (
               <div className={styles.locandina}>
-                <Image src={vincitore.locandinaUrl} alt="" fill sizes="64px" />
+                <ImmagineFade src={vincitore.locandinaUrl} alt="" fill sizes="64px" />
               </div>
             )}
             <div className={styles.dettagli}>
