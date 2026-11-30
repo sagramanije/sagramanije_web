@@ -53,10 +53,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (scheda?.tipo !== "scheda") return {};
   const { sagra } = scheda;
   const anno = sagra.data_inizio?.getFullYear();
+  const annoFine = sagra.data_fine?.getFullYear();
+  const stagione = anno && annoFine && annoFine > anno ? `${anno}–${annoFine}` : anno;
   const luogo = sagra.citta
     ? ` a ${sagra.citta}${sagra.provincia ? ` (${sagra.provincia})` : ""}`
     : " in Abruzzo";
-  const titolo = `${sagra.nome_sagra}${anno ? ` ${anno}` : ""}${luogo}: date e orari`;
+  const nome = sagra.nome_sagra;
+  const cittaNelNome = sagra.citta && nome.toLocaleLowerCase("it").includes(sagra.citta.toLocaleLowerCase("it"));
+  const luogoMercatino = cittaNelNome ? "" : sagra.citta ? ` a ${sagra.citta}` : " in Abruzzo";
+  const titolo = eMercatino(sagra)
+    ? `${nome}${luogoMercatino}${stagione ? ` ${stagione}` : ""}`
+    : `${nome}${anno ? ` ${anno}` : ""}${luogo}: date e orari`;
   const descrizione = metaDescrizione(sagra);
   return {
     title: titolo,
@@ -97,6 +104,7 @@ export default async function SagraPage({ params }: Props) {
   const mesi = mesiAperture(giorni);
   const oggi = dataProgramma.format(new Date());
   const prossima = conclusa ? undefined : giorni.find(giorno => giorno >= oggi);
+  const orarioProssima = prossima ? aperture.get(prossima) : undefined;
   const meseIniziale = (prossima ?? giorni[0])?.slice(0, 7);
   const programmaDelGiorno = prossima && programma.some(g => dataProgramma.format(g.giorno) === prossima);
   const piuGiorni = sagra.data_inizio && sagra.data_fine && sagra.data_fine > sagra.data_inizio;
@@ -126,7 +134,7 @@ export default async function SagraPage({ params }: Props) {
     <div className="scheda-evento" data-evento={mercatino ? "mercatino" : "sagra"}>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([jsonLd, breadcrumb]) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify([jsonLd, breadcrumb]).replace(/</g, "\\u003c") }}
       />
       <SiteNav />
 
@@ -152,12 +160,15 @@ export default async function SagraPage({ params }: Props) {
             {prossima && <p className="font-semibold">
               Apertura in calendario · <time dateTime={prossima}>{new Date(prossima + "T12:00:00Z").toLocaleDateString("it-IT", {
                 weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Rome",
-              })}</time>{aperture.get(prossima) && ` · ${aperture.get(prossima)}`}
+              })}</time>{orarioProssima && ` · ${orarioProssima}`}
             </p>}
             {contenuto.introduzione && <p className="evento-intro">{contenuto.introduzione}</p>}
-            {programma.length > 0 && <a className="evento-link" href={programmaDelGiorno ? `#programma-${prossima}` : "#programma-sagra"}>
-              {programmaDelGiorno ? "Vedi il programma del giorno" : "Vedi il programma"}
-            </a>}
+            {(mesi.length > 0 || programma.length > 0) && <div className="evento-fonti">
+              {programma.length > 0 && <a className="evento-link" href={programmaDelGiorno ? `#programma-${prossima}` : "#programma-sagra"}>
+                {programmaDelGiorno ? "Vedi il programma del giorno" : "Vedi il programma"}
+              </a>}
+              {mesi.length > 0 && <a className="evento-link" href="#titolo-aperture">Calendario delle aperture</a>}
+            </div>}
             <div className={conclusa ? "block" : "hidden lg:block"}>
               {conclusa ? (
                 <Link className="pulsante-guida" href={calendario}>
@@ -174,6 +185,7 @@ export default async function SagraPage({ params }: Props) {
         </header>
 
         <div className="evento-articolo">
+          {programma.length > 0 && <ProgrammaSagra giorni={programma} oggi={oggi} />}
           {meseIniziale && <ApertureMercatino key={sagra.slug} mesi={mesi} meseIniziale={meseIniziale}
             titolo={contenuto.giorni.length ? "Giorni di apertura" : "Aperture in programma"} />}
           {mercatino && !mesi.length && !programma.length && piuGiorni && (
@@ -186,7 +198,6 @@ export default async function SagraPage({ params }: Props) {
             <h2 className="evento-h2">Cosa si mangia</h2>
             <div className="evento-prosa">{contenuto.specialita.map((p, i) => <p key={i}>{p}</p>)}</div>
           </section>}
-          <ProgrammaSagra giorni={programma} />
           {contenuto.paragrafi.length > 0 && <section className="evento-riga">
             <h2 className="evento-h2">{mercatino ? "Tra le bancarelle" : "La festa in piazza"}</h2>
             <div className="evento-prosa">{contenuto.paragrafi.map((p, i) => <p key={i}>{p}</p>)}</div>

@@ -20,7 +20,7 @@
   --color-warm: #546457;
 }
 .evento-main { width: 100%; max-width: 72rem; padding: 1.3rem 1.5rem 4rem; margin-inline: auto; }
-.evento-percorso, .evento-coordinate, .evento-fonti, .evento-mesi {
+.evento-percorso, .evento-coordinate, .evento-fonti {
   display: flex; align-items: center; flex-wrap: wrap;
 }
 .evento-percorso { column-gap: .75rem; color: var(--color-muted); font-size: .875rem; }
@@ -72,17 +72,60 @@
 }
 .evento-prosa { max-width: 65ch; font: 1.17rem/1.65 Georgia,serif; overflow-wrap: anywhere; white-space: pre-line; }
 .evento-prosa p + p { margin-top: 1em; }
-.evento-intestazione-aperture { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
-.evento-mesi { gap: .4rem; }
-.evento-mesi button {
-  border: 1px solid var(--color-warm); border-radius: 99rem; min-height: 2.75rem; padding: .5rem .95rem;
-  text-transform: capitalize; font-size: .875rem; font-weight: 700; cursor: pointer;
+.evento-mese { border-bottom: 1px solid var(--color-beige); }
+.evento-mese:first-child { border-top: 1px solid var(--color-beige); }
+.evento-mese summary {
+  min-height: 2.75rem; padding: .65rem 0;
+  text-transform: capitalize; font-weight: 700; cursor: pointer;
 }
-.evento-mesi button:hover { border-color: var(--color-ink); }
-.evento-mesi button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-cream); border-color: var(--color-ink); }
-.evento-giorni { display: flex; gap: 1.5rem 3rem; flex-wrap: wrap; margin-top: 1.3rem; padding-top: .9rem; border-top: 1px solid var(--color-beige); }
+.evento-mese[open] summary { color: var(--color-primary-ink); }
+.evento-giorni { display: flex; gap: 1.25rem 2rem; flex-wrap: wrap; padding: .25rem 0 1rem; }
 .evento-giorni li { display: flex; align-items: baseline; gap: .65rem; font-size: .96rem; }
 .evento-giorni li > span { font: italic 2.15rem/1.15 Georgia,serif; color: var(--color-primary-ink); }
+.evento-programma { position: relative; }
+.programma-ancora { position: absolute; top: 0; scroll-margin-top: 7rem; }
+.programma-layout {
+  display: grid; align-items: start; gap: 1.25rem;
+}
+.programma-layout[data-calendario="true"] { grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr); }
+.programma-calendario, .programma-pannello {
+  min-width: 0; border: 1px solid var(--color-beige); border-radius: 1.15rem;
+  background: color-mix(in srgb, var(--color-cream), white 64%);
+}
+.programma-calendario { padding: .85rem; }
+.programma-mese {
+  display: flex; align-items: center; justify-content: space-between; gap: .4rem;
+  font: 680 1.12rem/1.15 var(--font-title), system-ui, sans-serif; text-transform: capitalize;
+}
+.programma-mese button, .programma-griglia button {
+  display: grid; place-items: center; cursor: pointer; border-radius: .65rem;
+}
+.programma-mese button { width: 2.75rem; height: 2.75rem; flex: none; }
+.programma-mese button:disabled { color: var(--color-warm); opacity: .45; cursor: default; }
+.programma-mese button:not(:disabled):hover, .programma-griglia button:hover { background: var(--color-beige); }
+.programma-griglia {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .24rem;
+  margin-top: .55rem; text-align: center; font-variant-numeric: tabular-nums;
+}
+.programma-settimana { padding-block: .4rem; color: var(--color-muted); font-size: .69rem; font-weight: 700; }
+.programma-griglia button, .programma-giorno-vuoto { min-height: 2.6rem; font-size: .9rem; }
+.programma-griglia button { color: var(--color-primary-ink); font-weight: 750; background: var(--color-cream); }
+.programma-griglia button[aria-pressed="true"] { color: white; background: var(--color-primary-ink); }
+.programma-giorno-vuoto { display: grid; place-items: center; color: var(--color-muted); }
+.programma-pannello { padding: clamp(1rem, 3vw, 1.6rem); }
+.programma-pannello[data-attivo="false"] { display: none; }
+.programma-pannello + .programma-pannello { margin-top: 1rem; }
+.programma-pannello[data-attivo="true"] { margin-top: 0; }
+.programma-data {
+  display: flex; align-items: center; gap: .55rem; text-transform: capitalize;
+  font: 700 1.3rem/1.2 var(--font-title), system-ui, sans-serif;
+}
+.programma-data svg { color: var(--color-primary-ink); flex-shrink: 0; }
+.programma-voci { margin-top: .9rem; border-top: 1px solid var(--color-beige); }
+.programma-voce { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); gap: .85rem; padding-block: .85rem; }
+.programma-voce + .programma-voce { border-top: 1px solid var(--color-beige); }
+.programma-voce:last-child { padding-bottom: 0; }
+.programma-orari { display: grid; align-content: start; color: var(--color-primary-ink); font-size: .875rem; font-weight: 750; }
 .evento-organizza { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 1.5rem; margin-top: 1.5rem; }
 .evento-organizza > :only-child { grid-column: 1/-1; }
 @media (max-width: 47.99rem) {
@@ -94,11 +137,12 @@
   .evento-illustrazione { display: none; }
   .scheda-evento[data-evento="mercatino"] .evento-copertina { padding-block: 1.3rem; }
   .scheda-evento[data-evento="mercatino"] .evento-intro { font-size: 1rem; line-height: 1.45; }
-  .evento-mesi button { padding-inline: .8rem; }
   .evento-cartolina { width: min(100%, 28rem); justify-self: center; margin: .35rem 0; transform: rotate(.7deg); }
   .evento-cartolina img { aspect-ratio: 2.3; }
   .evento-locandina .cartolina img { max-height: 15rem; }
   .evento-giorni { gap: .65rem 1.5rem; }
+  .programma-layout[data-calendario="true"] { grid-template-columns: minmax(0, 1fr); }
+  .programma-calendario { width: min(100%, 26rem); }
 }
 @media (min-width: 48rem) and (max-width: 63.99rem) {
   .evento-main:has(.evento-barra) { padding-bottom: 6rem; }
