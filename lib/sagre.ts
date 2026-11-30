@@ -661,6 +661,10 @@ const META_MAX = 160;
  * frase (o all'ultima parola) che ci sta. Se manca, il riassunto dai dati.
  */
 export function metaDescrizione(s: Sagra): string {
+  if (eMercatino(s)) {
+    const luogo = s.citta ? `a ${s.citta}` : "in Abruzzo";
+    return `${s.nome_sagra}. Mercatino di Natale ${luogo} · ${formatIntervallo(s)}.`;
+  }
   const testo = paragrafi(s).join(" ");
   if (!testo) return riassunto(s);
   if (testo.length <= META_MAX) return testo;

@@ -6,7 +6,7 @@ import EventCard from "../../components/event-card";
 import SiteFooter from "../../components/site-footer";
 import SiteNav from "../../components/site-nav";
 import ApertureMercatino from "../../components/aperture-mercatino";
-import { contenutoScheda, mesiAperture } from "../../../lib/scheda-evento";
+import { apertureProgrammate, contenutoScheda, dataProgramma, mesiAperture } from "../../../lib/scheda-evento";
 import "./scheda.css";
 import ProgrammaSagra from "../../components/programma-sagra";
 import SagraMeteo from "../../components/sagra-meteo";
@@ -92,9 +92,14 @@ export default async function SagraPage({ params }: Props) {
   const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${sagra.lat},${sagra.leng}`;
 
   const contenuto = contenutoScheda(sagra.descrizione, mercatino);
-  const mesi = mesiAperture(contenuto.giorni);
-  const oggi = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date());
-  const meseIniziale = (contenuto.giorni.find(g => g >= oggi) ?? contenuto.giorni[0])?.slice(0, 7);
+  const aperture = apertureProgrammate(mercatino ? programma : []);
+  const giorni = contenuto.giorni.length ? contenuto.giorni : [...aperture.keys()].sort();
+  const mesi = mesiAperture(giorni);
+  const oggi = dataProgramma.format(new Date());
+  const prossima = conclusa ? undefined : giorni.find(giorno => giorno >= oggi);
+  const meseIniziale = (prossima ?? giorni[0])?.slice(0, 7);
+  const programmaDelGiorno = prossima && programma.some(g => dataProgramma.format(g.giorno) === prossima);
+  const piuGiorni = sagra.data_inizio && sagra.data_fine && sagra.data_fine > sagra.data_inizio;
   const periodo = formatIntervallo(sagra);
   const luogo = [sagra.citta, provincia?.nome && provincia.nome !== sagra.citta ? provincia.nome : null]
     .filter(Boolean).join(", ") || sagra.provincia || "Abruzzo";
@@ -139,10 +144,20 @@ export default async function SagraPage({ params }: Props) {
               {titolo ? <>{titolo[1]}<em>{titolo[2]}</em></> : sagra.nome_sagra}
             </h1>
             <div className="evento-coordinate">
-              <span><MapPin size={17} aria-hidden />{luogo}</span>
-              {sagra.ora_inizio && <span><Clock size={17} aria-hidden />Dalle {sagra.ora_inizio}</span>}
+              <span><MapPin size={17} aria-hidden />{mercatino && "Mercatino di Natale · "}{luogo}</span>
+              {sagra.ora_inizio && !(mercatino && (piuGiorni || aperture.size)) && (
+                <span><Clock size={17} aria-hidden />Dalle {sagra.ora_inizio}</span>
+              )}
             </div>
+            {prossima && <p className="font-semibold">
+              Apertura in calendario · <time dateTime={prossima}>{new Date(prossima + "T12:00:00Z").toLocaleDateString("it-IT", {
+                weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Rome",
+              })}</time>{aperture.get(prossima) && ` · ${aperture.get(prossima)}`}
+            </p>}
             {contenuto.introduzione && <p className="evento-intro">{contenuto.introduzione}</p>}
+            {programma.length > 0 && <a className="evento-link" href={programmaDelGiorno ? `#programma-${prossima}` : "#programma-sagra"}>
+              {programmaDelGiorno ? "Vedi il programma del giorno" : "Vedi il programma"}
+            </a>}
             <div className={conclusa ? "block" : "hidden lg:block"}>
               {conclusa ? (
                 <Link className="pulsante-guida" href={calendario}>
@@ -159,8 +174,9 @@ export default async function SagraPage({ params }: Props) {
         </header>
 
         <div className="evento-articolo">
-          {meseIniziale && <ApertureMercatino mesi={mesi} meseIniziale={meseIniziale} />}
-          {mercatino && !mesi.length && sagra.data_inizio && sagra.data_fine && sagra.data_fine > sagra.data_inizio && (
+          {meseIniziale && <ApertureMercatino key={sagra.slug} mesi={mesi} meseIniziale={meseIniziale}
+            titolo={contenuto.giorni.length ? "Giorni di apertura" : "Aperture in programma"} />}
+          {mercatino && !mesi.length && !programma.length && piuGiorni && (
             <section className="evento-riga">
               <h2 className="evento-h2">Periodo del mercatino</h2>
               <p className="evento-prosa">{periodo}. Per le singole aperture consulta il programma dell’organizzatore.</p>

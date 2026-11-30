@@ -3,15 +3,15 @@
 import { useState } from "react";
 import type { MeseAperture } from "../../lib/scheda-evento";
 
-type Props = { mesi: MeseAperture[]; meseIniziale: string };
+type Props = { mesi: MeseAperture[]; meseIniziale: string; titolo: string };
 
-export default function ApertureMercatino({ mesi, meseIniziale }: Props) {
+export default function ApertureMercatino({ mesi, meseIniziale, titolo }: Props) {
   const [chiave, scegliMese] = useState(meseIniziale);
   const attivo = mesi.find(mese => mese.chiave === chiave) ?? mesi[0];
   return (
     <section className="evento-aperture" aria-labelledby="titolo-aperture">
       <div className="evento-intestazione-aperture">
-        <h2 id="titolo-aperture" className="evento-h2">Giorni di apertura</h2>
+        <h2 id="titolo-aperture" className="evento-h2">{titolo}</h2>
         {mesi.length > 1 && (
           <div className="evento-mesi" role="group" aria-label="Scegli il mese">
             {mesi.map(mese => (

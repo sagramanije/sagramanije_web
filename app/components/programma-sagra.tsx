@@ -1,4 +1,5 @@
 import type { GiornoProgramma } from "../../lib/programma";
+import { dataProgramma, oraProgramma } from "../../lib/scheda-evento";
 
 function formattaGiorno(giorno: Date): string {
   const testo = giorno.toLocaleDateString("it-IT", {
@@ -8,12 +9,6 @@ function formattaGiorno(giorno: Date): string {
     timeZone: "Europe/Rome",
   });
   return testo.charAt(0).toUpperCase() + testo.slice(1);
-}
-
-function formattaOra(ora: string | null): string | null {
-  if (!ora) return null;
-  const match = /^(\d{1,2}):(\d{2})/.exec(ora);
-  return match ? `${match[1].padStart(2, "0")}:${match[2]}` : ora;
 }
 
 export default function ProgrammaSagra({
@@ -30,11 +25,11 @@ export default function ProgrammaSagra({
       <div className="min-w-0 space-y-7">
         {giorni.map((giorno) => (
           <section key={giorno.giorno.toISOString()}>
-            <h3 className="font-title text-xl">{formattaGiorno(giorno.giorno)}</h3>
+            <h3 id={`programma-${dataProgramma.format(giorno.giorno)}`} className="scroll-mt-20 font-title text-xl">{formattaGiorno(giorno.giorno)}</h3>
             <ol className="mt-3 border-t border-beige">
               {giorno.attivita.map((attivita) => {
-                const inizio = formattaOra(attivita.ora_inizio);
-                const fine = formattaOra(attivita.ora_fine);
+                const inizio = oraProgramma(attivita.ora_inizio);
+                const fine = oraProgramma(attivita.ora_fine);
 
                 return (
                   <li

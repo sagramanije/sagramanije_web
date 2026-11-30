@@ -1,4 +1,31 @@
-/** Le aperture si ricavano solo dalla lista esplicita pubblicata nella descrizione. */
+import type { GiornoProgramma } from "./programma";
+
+export const dataProgramma = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" });
+
+/** Le singole attrazioni possono avere orari diversi dal mercatino. */
+export function apertureProgrammate(programma: GiornoProgramma[]) {
+  const aperture = new Map<string, string | null>();
+  for (const { giorno, attivita } of programma) {
+    const voci = attivita.filter(voce =>
+      /^apertura (?:del (?:villaggio(?: di natale)?|mercatino(?: di natale)?)|dei mercatini(?: di natale)?)$/i.test(voce.titolo.trim())
+    );
+    if (!voci.length) continue;
+    const orari = voci.map(voce => {
+      const inizio = oraProgramma(voce.ora_inizio);
+      const fine = oraProgramma(voce.ora_fine);
+      return inizio && (fine ? `${inizio}–${fine}` : `dalle ${inizio}`);
+    });
+    aperture.set(dataProgramma.format(giorno), orari.every(Boolean) ? orari.join(", ") : null);
+  }
+  return aperture;
+}
+
+export function oraProgramma(ora: string | null): string | null {
+  if (!ora) return null;
+  const match = /^(\d{1,2}):(\d{2})/.exec(ora);
+  return match ? `${match[1].padStart(2, "0")}:${match[2]}` : ora;
+}
+
 export function contenutoScheda(descrizione: string | null, mercatino: boolean) {
   const giorni = new Set<string>();
   const specialita: string[] = [];
