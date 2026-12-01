@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import { OG_DEFAULTS, SITE_URL } from "../lib/site";
 import { temaNatalizio } from "../lib/modalita-natale";
+import { APP_STORE_URL } from "./data";
 import "./globals.css";
+
+const APP_STORE_ID = /\/id(\d+)/.exec(APP_STORE_URL)?.[1];
 
 const bricolage = Bricolage_Grotesque({
   variable: "--font-bricolage",
@@ -27,7 +30,9 @@ export const metadata: Metadata = {
     "Le sagre e le feste di paese dell'Abruzzo, su una mappa. Scopri cosa si mangia stasera a due passi da casa.",
   openGraph: OG_DEFAULTS,
   twitter: { card: "summary_large_image" },
-  itunes: { appId: "8S7D997JLY" },
+  // Smart App Banner di Safari: vuole l'id numerico dell'App Store (quello
+  // dopo "id" nell'URL dell'app), non il Team ID dello sviluppatore.
+  ...(APP_STORE_ID && { itunes: { appId: APP_STORE_ID } }),
 };
 
 export const viewport: Viewport = {
