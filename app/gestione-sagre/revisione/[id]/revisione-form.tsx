@@ -17,6 +17,7 @@ import {
   type StatoAzione,
 } from "../actions";
 import MappaVerificaLuogo from "./mappa-verifica-luogo";
+import ProgrammaBozza from "./programma-bozza";
 
 const STATO_INIZIALE: StatoAzione = { esito: "idle", messaggio: "" };
 const INPUT =
@@ -29,6 +30,8 @@ export default function RevisioneForm({ bozza }: { bozza: SagraPreProd }) {
   const [stato, azione] = useActionState(convalidaSagra, STATO_INIZIALE);
 
   const [locandinaUrl, setLocandinaUrl] = useState(bozza.locandina ?? "");
+  const [dataInizio, setDataInizio] = useState(bozza.data_inizio ?? "");
+  const [dataFine, setDataFine] = useState(bozza.data_fine ?? "");
   const [linkSocial, setLinkSocial] = useState(
     bozza.link_pagina_ufficiale ?? bozza.verifica_data_fonte ?? "",
   );
@@ -153,7 +156,8 @@ export default function RevisioneForm({ bozza }: { bozza: SagraPreProd }) {
               id="data_inizio"
               name="data_inizio"
               type="date"
-              defaultValue={bozza.data_inizio ?? ""}
+              value={dataInizio}
+              onChange={(e) => setDataInizio(e.target.value)}
               className={INPUT}
             />
           </div>
@@ -165,7 +169,8 @@ export default function RevisioneForm({ bozza }: { bozza: SagraPreProd }) {
               id="data_fine"
               name="data_fine"
               type="date"
-              defaultValue={bozza.data_fine ?? ""}
+              value={dataFine}
+              onChange={(e) => setDataFine(e.target.value)}
               className={INPUT}
             />
           </div>
@@ -426,10 +431,17 @@ export default function RevisioneForm({ bozza }: { bozza: SagraPreProd }) {
         </div>
       </fieldset>
 
+      <ProgrammaBozza
+        locandinaUrl={locandinaUrl}
+        urlPost={linkSocial}
+        dataInizio={dataInizio}
+        dataFine={dataFine}
+      />
+
       <div className="flex flex-col-reverse gap-3 border-t border-beige pt-7 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-muted">
-          * Campi obbligatori — la convalida sposta la bozza in sagre e la
-          rimuove da sagre_pre_prod.
+          * Campi obbligatori — la convalida sposta la bozza in sagre (con
+          l’eventuale programma in attivita) e la rimuove da sagre_pre_prod.
         </p>
         <SubmitButton pendingLabel="Convalida…">
           Convalida e trasferisci in sagre
