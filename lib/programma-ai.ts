@@ -4,11 +4,13 @@ import {
   FinishReason,
   GoogleGenAI,
   ThinkingLevel,
+  type GenerateContentResponse,
+  type GenerateContentResponseUsageMetadata,
   type Part,
 } from "@google/genai";
 import {
   eQuotaEsaurita,
-  generaContenutoConRetry,
+  generaStreamConRetry,
   messaggioErroreGemini,
   mimeTypeGemini,
 } from "./gemini";
@@ -90,11 +92,81 @@ function normalizzaVociProgramma(
 }
 
 /**
+ * Una risposta di programma (50 voci con descrizione e note) sta sotto i
+ * 30k caratteri: oltre è quasi certamente un loop di ripetizione e conviene
+ * interrompere subito invece di aspettare il limite di token.
+ */
+const MASSIMO_CARATTERI_RISPOSTA = 60_000;
+
+const secondi = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
+
+/** Stato del tentativo in corso, per capire nei log dove si è fermato. */
+type Avanzamento = {
+  modello: string;
+  tentativo: number;
+  inizio: number;
+  /** Primo testo di risposta: prima Gemini sta ancora "ragionando". */
+  primoTestoMs: number | null;
+  caratteri: number;
+};
+
+type Generazione = {
+  testo: string;
+  finishReason?: FinishReason;
+  uso?: GenerateContentResponseUsageMetadata;
+};
+
+function descriviAvanzamento(avanzamento: Avanzamento): string {
+  const trascorso = Date.now() - avanzamento.inizio;
+  const testo =
+    avanzamento.primoTestoMs === null
+      ? "nessun testo ricevuto (ancora in fase di ragionamento o in coda)"
+      : `primo testo dopo ${secondi(avanzamento.primoTestoMs)}, ${avanzamento.caratteri} caratteri ricevuti`;
+  return `${avanzamento.modello} tentativo ${avanzamento.tentativo}: ${secondi(trascorso)}, ${testo}`;
+}
+
+/**
+ * Legge la risposta in streaming: così si misura quanto Gemini ragiona
+ * prima di scrivere (primo testo) e quanto impiega a scrivere, e un loop
+ * di ripetizione si interrompe appena supera la lunghezza plausibile.
+ */
+async function leggiStream(
+  stream: AsyncGenerator<GenerateContentResponse>,
+  avanzamento: Avanzamento,
+): Promise<Generazione> {
+  let testo = "";
+  let finishReason: FinishReason | undefined;
+  let uso: GenerateContentResponseUsageMetadata | undefined;
+  for await (const chunk of stream) {
+    const pezzo = chunk.text ?? "";
+    if (pezzo && avanzamento.primoTestoMs === null) {
+      avanzamento.primoTestoMs = Date.now() - avanzamento.inizio;
+    }
+    testo += pezzo;
+    avanzamento.caratteri = testo.length;
+    finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
+    uso = chunk.usageMetadata ?? uso;
+    if (testo.length > MASSIMO_CARATTERI_RISPOSTA) {
+      console.warn(
+        `[programma-ai] Risposta oltre ${MASSIMO_CARATTERI_RISPOSTA} caratteri, probabile loop: interrompo. Coda: ${JSON.stringify(testo.slice(-300))}`,
+      );
+      throw new ErroreRispostaAi(
+        "L'AI è entrata in un loop ripetendo le stesse voci. Riprova l'analisi.",
+      );
+    }
+  }
+  return { testo, finishReason, uso };
+}
+
+/**
  * Chiede a Gemini una risposta JSON e la passa a `normalizza`. Ritenta una
- * volta se la risposta è troncata o non valida; se la quota del modello
- * principale è esaurita passa al modello di riserva e lo segnala in
- * `modelloRiserva`. Gli errori noti (quota, sovraccarico) diventano
- * messaggi leggibili per chi usa il pannello.
+ * volta se la risposta è troncata o non valida e c'è ancora tempo; se la
+ * quota del modello principale è esaurita passa al modello di riserva e lo
+ * segnala in `modelloRiserva`. Gli errori noti (quota, sovraccarico)
+ * diventano messaggi leggibili per chi usa il pannello.
+ *
+ * Ogni tentativo scrive nei log (Vercel → Logs, prefisso [programma-ai])
+ * tempi e token: ragionamento, risposta e motivo di fine.
  */
 async function richiediJsonAGemini<T>({
   parti,
@@ -117,27 +189,39 @@ async function richiediJsonAGemini<T>({
     return { esito: "errore", messaggio: "Chiave API Gemini mancante nel server." };
   }
 
+  const inizioTotale = Date.now();
+  const avanzamento: Avanzamento = {
+    modello: MODELLO_PRINCIPALE,
+    tentativo: 0,
+    inizio: inizioTotale,
+    primoTestoMs: null,
+    caratteri: 0,
+  };
+  // Un'unica scadenza per tutta la richiesta: la funzione serverless ha un
+  // tempo massimo e superarlo darebbe un errore di piattaforma muto.
+  const scadenza = AbortSignal.timeout(timeoutMs);
+
   try {
     const genAI = new GoogleGenAI({ apiKey });
     let ultimoErrore: ErroreRispostaAi | undefined;
     let schemaAttivo = schema;
     let modello = MODELLO_PRINCIPALE;
-    // Un'unica scadenza per tutta la richiesta: la funzione serverless ha un
-    // tempo massimo e superarlo darebbe un errore di piattaforma muto.
-    const scadenza = AbortSignal.timeout(timeoutMs);
-
-    const genera = async (): Promise<
-      Awaited<ReturnType<typeof generaContenutoConRetry>>
-    > => {
+    const genera = async (): Promise<Generazione> => {
+      avanzamento.modello = modello;
+      avanzamento.inizio = Date.now();
+      avanzamento.primoTestoMs = null;
+      avanzamento.caratteri = 0;
       try {
-        return await generaContenutoConRetry(genAI, {
+        const stream = await generaStreamConRetry(genAI, {
           model: modello,
           contents: [{ role: "user", parts: parti }],
           config: {
             responseMimeType: "application/json",
             ...(schemaAttivo ? { responseJsonSchema: schemaAttivo } : {}),
             maxOutputTokens,
-            temperature: 0.1,
+            // Niente temperature: per i modelli Gemini 3 Google raccomanda
+            // il valore predefinito (1.0); valori bassi causano loop di
+            // ripetizione che arrivano fino al limite di token.
             // Gemini 3 ragiona di default a livello alto, lento sui
             // calendari lunghi; medio basta per incrociare locandina e post.
             // Solo sul principale: il livello supportato varia per modello
@@ -148,8 +232,9 @@ async function richiediJsonAGemini<T>({
             abortSignal: scadenza,
           },
         });
+        return await leggiStream(stream, avanzamento);
       } catch (errore) {
-        if (scadenza.aborted) throw errore;
+        if (scadenza.aborted || errore instanceof ErroreRispostaAi) throw errore;
         // Lo schema è un aiuto, non un requisito: se Gemini lo rifiuta
         // (400 INVALID_ARGUMENT) si riprova senza, tanto `normalizza`
         // valida comunque la risposta.
@@ -159,13 +244,13 @@ async function richiediJsonAGemini<T>({
           messaggio.includes("INVALID_ARGUMENT") &&
           /schema/i.test(messaggio)
         ) {
-          console.warn("Schema JSON rifiutato da Gemini, riprovo senza.", messaggio);
+          console.warn("[programma-ai] Schema JSON rifiutato da Gemini, riprovo senza.", messaggio);
           schemaAttivo = undefined;
           return genera();
         }
         if (modello === MODELLO_PRINCIPALE && eQuotaEsaurita(errore)) {
           console.warn(
-            `Quota di ${MODELLO_PRINCIPALE} esaurita, passo a ${MODELLO_RISERVA}.`,
+            `[programma-ai] Quota di ${MODELLO_PRINCIPALE} esaurita dopo ${secondi(Date.now() - avanzamento.inizio)}, passo a ${MODELLO_RISERVA}.`,
           );
           modello = MODELLO_RISERVA;
           return genera();
@@ -174,11 +259,29 @@ async function richiediJsonAGemini<T>({
       }
     };
 
-    for (let tentativo = 0; tentativo < 2; tentativo += 1) {
-      const result = await genera();
+    for (let tentativo = 1; tentativo <= 2; tentativo += 1) {
+      // Un secondo tentativo ha senso solo se c'è il tempo di completarlo.
+      if (tentativo > 1 && Date.now() - inizioTotale > timeoutMs / 2) {
+        console.warn("[programma-ai] Tempo insufficiente per un secondo tentativo.");
+        break;
+      }
+      avanzamento.tentativo = tentativo;
 
-      const candidato = result.candidates?.[0];
-      if (candidato?.finishReason === FinishReason.MAX_TOKENS) {
+      let generazione: Generazione;
+      try {
+        generazione = await genera();
+      } catch (errore) {
+        if (!(errore instanceof ErroreRispostaAi)) throw errore;
+        ultimoErrore = errore;
+        continue;
+      }
+
+      const { testo, finishReason, uso } = generazione;
+      console.info(
+        `[programma-ai] ${descriviAvanzamento(avanzamento)}, fine=${finishReason ?? "?"}, token: input ${uso?.promptTokenCount ?? "?"}, ragionamento ${uso?.thoughtsTokenCount ?? 0}, risposta ${uso?.candidatesTokenCount ?? "?"}`,
+      );
+
+      if (finishReason === FinishReason.MAX_TOKENS) {
         ultimoErrore = new ErroreRispostaAi(
           "La risposta dell'AI è troppo lunga ed è stata interrotta. Riprova con una locandina più leggibile.",
         );
@@ -188,8 +291,11 @@ async function richiediJsonAGemini<T>({
       try {
         let json: unknown;
         try {
-          json = JSON.parse(result.text ?? "");
+          json = JSON.parse(testo);
         } catch {
+          console.warn(
+            `[programma-ai] JSON non valido (${testo.length} caratteri). Coda: ${JSON.stringify(testo.slice(-300))}`,
+          );
           throw new ErroreRispostaAi(
             "L'AI ha restituito una risposta incompleta. Riprova l'analisi.",
           );
@@ -207,13 +313,22 @@ async function richiediJsonAGemini<T>({
 
     throw ultimoErrore ?? new ErroreRispostaAi("L'AI non ha restituito una risposta valida.");
   } catch (error: unknown) {
-    console.error("Errore richiesta Gemini", error);
-    if (error instanceof Error && /abort/i.test(`${error.name} ${error.message}`)) {
+    if (
+      scadenza.aborted ||
+      (error instanceof Error && /abort/i.test(`${error.name} ${error.message}`))
+    ) {
+      console.error(
+        `[programma-ai] Timeout dopo ${secondi(Date.now() - inizioTotale)} complessivi. Ultimo stato: ${descriviAvanzamento(avanzamento)}`,
+      );
       return {
         esito: "errore",
         messaggio: `Gemini non ha risposto entro ${Math.round(timeoutMs / 1000)} secondi (locandina molto fitta o servizio lento). Riprova tra poco.`,
       };
     }
+    console.error(
+      `[programma-ai] Errore dopo ${secondi(Date.now() - inizioTotale)}. Ultimo stato: ${descriviAvanzamento(avanzamento)}`,
+      error,
+    );
     let messaggio = "Impossibile completare l'analisi. Riprova.";
     const dettaglio = error instanceof Error ? error.message : "";
     const messaggioGemini = messaggioErroreGemini(error);
@@ -340,8 +455,10 @@ Riporta tutte le attività di tutti i giorni, una voce per ogni attività con il
   const risposta = await richiediJsonAGemini({
     parti,
     schema: SCHEMA_PROGRAMMA,
-    // Calendari fitti (40-50 voci con descrizione) superano 8k token.
-    maxOutputTokens: 16_384,
+    // Calendari fitti (40-50 voci con descrizione) superano 8k token, e il
+    // limite comprende anche i token di ragionamento. Un eventuale loop
+    // viene fermato prima da MASSIMO_CARATTERI_RISPOSTA.
+    maxOutputTokens: 32_768,
     normalizza: (json) => {
       if (!json || typeof json !== "object" || Array.isArray(json)) {
         throw new ErroreRispostaAi("L'AI non ha restituito un programma valido.");

@@ -78,13 +78,31 @@ export async function estraiProgrammaDaFonti({
     };
   }
 
+  const inizio = Date.now();
+  const secondiDa = (da: number) => `${((Date.now() - da) / 1000).toFixed(1)}s`;
   const [esitoLocandina, esitoCaption] = await Promise.allSettled([
-    linkLocandina ? scaricaLocandinaDaUrl(linkLocandina) : Promise.resolve(null),
+    linkLocandina
+      ? scaricaLocandinaDaUrl(linkLocandina).then((locandina) => {
+          console.info(
+            `[programma-fonti] Locandina scaricata in ${secondiDa(inizio)}: ${Math.round(locandina.buffer.byteLength / 1024)} KB, ${locandina.mimeType}`,
+          );
+          return locandina;
+        })
+      : Promise.resolve(null),
     // Se la caption non arriva in tempo si procede con la sola locandina.
     linkPost
       ? entroIlTempo(estraiCaptionDaLink(linkPost), TEMPO_MASSIMO_CAPTION_MS)
       : Promise.resolve(null),
   ]);
+  const esitoCaptionLog =
+    esitoCaption.status === "rejected"
+      ? "errore"
+      : esitoCaption.value
+        ? `${esitoCaption.value.fonte}, ${esitoCaption.value.testo.length} caratteri`
+        : "nessuna";
+  console.info(
+    `[programma-fonti] Fonti pronte in ${secondiDa(inizio)} — caption: ${esitoCaptionLog}`,
+  );
 
   const avvisi: string[] = [];
   const locandina =
@@ -126,6 +144,13 @@ export async function estraiProgrammaDaFonti({
     dataInizio: dataValida(dataInizio),
     dataFine: dataValida(dataFine),
   });
+  console.info(
+    `[programma-fonti] Estrazione ${risultato.esito} in ${secondiDa(inizio)} complessivi${
+      risultato.esito === "successo"
+        ? `: ${risultato.data.programma.length} attività, ${risultato.data.note.length} note`
+        : ""
+    }`,
+  );
   if (risultato.esito === "errore") return risultato;
   if (risultato.data.modelloRiserva) {
     avvisi.unshift(

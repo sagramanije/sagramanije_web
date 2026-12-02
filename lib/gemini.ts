@@ -56,19 +56,38 @@ function eSovraccarico(errore: unknown): boolean {
  * valide: un paio di retry con backoff risolvono la maggior parte dei casi
  * senza dover disturbare chi sta compilando il form.
  */
-export async function generaContenutoConRetry(
-  client: GoogleGenAI,
-  richiesta: GenerateContentParameters,
-): Promise<GenerateContentResponse> {
+async function conRetrySuSovraccarico<T>(chiamata: () => Promise<T>): Promise<T> {
   for (let tentativo = 1; tentativo <= TENTATIVI_MASSIMI; tentativo++) {
     try {
-      return await client.models.generateContent(richiesta);
+      return await chiamata();
     } catch (errore) {
       if (!eSovraccarico(errore) || tentativo === TENTATIVI_MASSIMI) throw errore;
+      console.warn(`Gemini sovraccarico (tentativo ${tentativo}), riprovo.`);
       await attesa(ATTESA_BASE_MS * tentativo);
     }
   }
   throw new Error("Richiesta a Gemini fallita dopo i tentativi previsti.");
+}
+
+export function generaContenutoConRetry(
+  client: GoogleGenAI,
+  richiesta: GenerateContentParameters,
+): Promise<GenerateContentResponse> {
+  return conRetrySuSovraccarico(() => client.models.generateContent(richiesta));
+}
+
+/**
+ * Come generaContenutoConRetry ma in streaming: il retry copre l'apertura
+ * della richiesta, dove arrivano 503 e 429; un errore a metà stream viene
+ * propagato a chi legge.
+ */
+export function generaStreamConRetry(
+  client: GoogleGenAI,
+  richiesta: GenerateContentParameters,
+): Promise<AsyncGenerator<GenerateContentResponse>> {
+  return conRetrySuSovraccarico(() =>
+    client.models.generateContentStream(richiesta),
+  );
 }
 
 /** Quota del modello esaurita (429 / RESOURCE_EXHAUSTED), al minuto o al giorno. */
