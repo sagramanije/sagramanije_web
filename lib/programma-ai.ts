@@ -95,11 +95,14 @@ async function richiediJsonAGemini<T>({
   parti,
   schema,
   maxOutputTokens = 8192,
+  timeoutMs = 40_000,
   normalizza,
 }: {
   parti: Part[];
   schema?: unknown;
   maxOutputTokens?: number;
+  /** Tempo massimo complessivo, tentativi e modello di riserva inclusi. */
+  timeoutMs?: number;
   normalizza: (json: unknown) => T;
 }): Promise<RispostaGemini<T>> {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -112,6 +115,9 @@ async function richiediJsonAGemini<T>({
     let ultimoErrore: ErroreRispostaAi | undefined;
     let schemaAttivo = schema;
     let modello = MODELLO_PRINCIPALE;
+    // Un'unica scadenza per tutta la richiesta: la funzione serverless ha un
+    // tempo massimo e superarlo darebbe un errore di piattaforma muto.
+    const scadenza = AbortSignal.timeout(timeoutMs);
 
     const genera = async (): Promise<
       Awaited<ReturnType<typeof generaContenutoConRetry>>
@@ -125,9 +131,11 @@ async function richiediJsonAGemini<T>({
             ...(schemaAttivo ? { responseJsonSchema: schemaAttivo } : {}),
             maxOutputTokens,
             temperature: 0.1,
+            abortSignal: scadenza,
           },
         });
       } catch (errore) {
+        if (scadenza.aborted) throw errore;
         // Lo schema è un aiuto, non un requisito: se Gemini lo rifiuta
         // (400 INVALID_ARGUMENT) si riprova senza, tanto `normalizza`
         // valida comunque la risposta.
@@ -186,6 +194,12 @@ async function richiediJsonAGemini<T>({
     throw ultimoErrore ?? new ErroreRispostaAi("L'AI non ha restituito una risposta valida.");
   } catch (error: unknown) {
     console.error("Errore richiesta Gemini", error);
+    if (error instanceof Error && /abort/i.test(`${error.name} ${error.message}`)) {
+      return {
+        esito: "errore",
+        messaggio: `Gemini non ha risposto entro ${Math.round(timeoutMs / 1000)} secondi (locandina molto fitta o servizio lento). Riprova tra poco.`,
+      };
+    }
     let messaggio = "Impossibile completare l'analisi. Riprova.";
     const dettaglio = error instanceof Error ? error.message : "";
     const messaggioGemini = messaggioErroreGemini(error);
@@ -366,7 +380,7 @@ export async function scaricaLocandinaDaUrl(
     risposta = await richiediUrlHttpsPubblico(urlLocandina, {
       headers: { "User-Agent": "Sagramanije/1.0 (+https://sagramanije.it)" },
       maxRedirects: 3,
-      timeoutMs: 20_000,
+      timeoutMs: 15_000,
     });
   } catch {
     throw new Error(

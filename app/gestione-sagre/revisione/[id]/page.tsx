@@ -9,6 +9,12 @@ import { Wordmark } from "../../../components/wordmark";
 import EliminaBozzaButton from "./elimina-bozza-button";
 import RevisioneForm from "./revisione-form";
 
+// Le Server Actions della pagina (estrazione del programma: caption,
+// locandina e Gemini) ereditano questo limite. Le singole fasi hanno
+// timeout propri che restano sotto i 60 s, così l'utente riceve un
+// messaggio invece di FUNCTION_INVOCATION_TIMEOUT.
+export const maxDuration = 60;
+
 export const metadata: Metadata = {
   title: "Revisiona bozza",
   robots: {

@@ -30,6 +30,25 @@ const NOMI_FONTE: Record<FonteCaption, string> = {
   pagina: "pagina web",
 };
 
+/** Budget per la caption: Instagram prova più strade e varianti in serie. */
+const TEMPO_MASSIMO_CAPTION_MS = 15_000;
+
+function entroIlTempo<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    promessa.then(
+      (valore) => {
+        clearTimeout(timer);
+        resolve(valore);
+      },
+      (errore) => {
+        clearTimeout(timer);
+        reject(errore);
+      },
+    );
+  });
+}
+
 function dataValida(valore: string | null): string | null {
   return valore && /^\d{4}-\d{2}-\d{2}$/.test(valore) ? valore : null;
 }
@@ -61,7 +80,10 @@ export async function estraiProgrammaDaFonti({
 
   const [esitoLocandina, esitoCaption] = await Promise.allSettled([
     linkLocandina ? scaricaLocandinaDaUrl(linkLocandina) : Promise.resolve(null),
-    linkPost ? estraiCaptionDaLink(linkPost) : Promise.resolve(null),
+    // Se la caption non arriva in tempo si procede con la sola locandina.
+    linkPost
+      ? entroIlTempo(estraiCaptionDaLink(linkPost), TEMPO_MASSIMO_CAPTION_MS)
+      : Promise.resolve(null),
   ]);
 
   const avvisi: string[] = [];
