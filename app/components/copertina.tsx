@@ -1,6 +1,6 @@
 import { ArrowRight, CalendarDays, Compass, MapPin, Store, Sun, Snowflake } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
+import Illustrazione from "./illustrazione";
 import { MERCATINI_PATH } from "../../lib/site";
 
 export default function Copertina({ natale }: { natale: boolean }) {
@@ -29,10 +29,10 @@ export default function Copertina({ natale }: { natale: boolean }) {
           </Link>
         </div>
         <figure className="cartolina">
-          <Image src={natale ? "/mercatini-abruzzo.webp" : "/sagra-abruzzo.webp"} alt={natale
+          <Illustrazione nome={natale ? "mercatini-abruzzo" : "sagra-abruzzo"} alt={natale
             ? "Illustrazione di un mercatino tra le case in pietra, con il Gran Sasso innevato sullo sfondo"
             : "Illustrazione di una sagra tra bancarelle e bandierine ai piedi del Gran Sasso"}
-            width={1500} height={1000} preload sizes="(min-width: 1024px) 600px, (min-width: 768px) 50vw, 100vw" />
+            priorita sizes="(min-width: 1024px) 600px, (min-width: 768px) 50vw, 100vw" />
           <figcaption><span><MapPin size={13} aria-hidden /> Abruzzo, Italia</span><Simbolo size={16} aria-hidden /></figcaption>
         </figure>
       </section>

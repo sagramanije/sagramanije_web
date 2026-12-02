@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { Maximize2, Sun } from "lucide-react";
 import { useState } from "react";
+import Illustrazione from "./illustrazione";
 import ImmagineFade from "./immagine-fade";
 
 type Props = { locandina: string | null; nome: string; mercatino: boolean };
@@ -27,8 +27,8 @@ export default function CartolinaEvento({ locandina, nome, mercatino }: Props) {
   }
   return (
     <figure className={mercatino ? "evento-illustrazione" : "cartolina evento-cartolina"}>
-      <Image src={mercatino ? "/mercatini-abruzzo.webp" : "/sagra-abruzzo.webp"}
-        width={1500} height={1000} sizes="(min-width: 768px) 44vw, 100vw"
+      <Illustrazione nome={mercatino ? "mercatini-abruzzo" : "sagra-abruzzo"}
+        sizes="(min-width: 768px) 44vw, 100vw"
         alt={mercatino ? "Illustrazione di un mercatino tra le montagne d’Abruzzo" : "Illustrazione di una sagra ai piedi del Gran Sasso"} />
       {!mercatino && <figcaption>Le piazze d’Abruzzo <Sun size={16} aria-hidden /></figcaption>}
     </figure>

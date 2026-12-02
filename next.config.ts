@@ -42,6 +42,7 @@ const nextConfig: NextConfig = {
       { pathname: "/mercatini-abruzzo.webp", search: "" },
       { pathname: "/sagra-abruzzo.webp", search: "" },
       { pathname: "/pin-mark.png", search: "" },
+      { pathname: "/pin-mark-120.png", search: "" },
     ],
   },
 };

@@ -8,11 +8,13 @@ export function LogoMark({ className = "" }: { className?: string }) {
     <span
       className={`flex items-center justify-center overflow-hidden rounded-[22%] bg-primary ${className}`}
     >
+      {/* Variante da 120px generata da scripts/genera-immagini.mjs: è
+          mostrata a ~20px, l'originale da 363×540 pesava 30 KB per niente. */}
       <Image
-        src="/pin-mark.png"
+        src="/pin-mark-120.png"
         alt=""
-        width={363}
-        height={540}
+        width={81}
+        height={120}
         className="h-[64%] w-auto"
         priority
       />
