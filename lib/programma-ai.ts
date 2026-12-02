@@ -97,18 +97,40 @@ async function richiediJsonAGemini<T>({
   try {
     const genAI = new GoogleGenAI({ apiKey });
     let ultimoErrore: ErroreRispostaAi | undefined;
+    let schemaAttivo = schema;
+
+    const genera = async () => {
+      try {
+        return await generaContenutoConRetry(genAI, {
+          model: MODELLO,
+          contents: [{ role: "user", parts: parti }],
+          config: {
+            responseMimeType: "application/json",
+            ...(schemaAttivo ? { responseJsonSchema: schemaAttivo } : {}),
+            maxOutputTokens,
+            temperature: 0.1,
+          },
+        });
+      } catch (errore) {
+        // Lo schema è un aiuto, non un requisito: se Gemini lo rifiuta
+        // (400 INVALID_ARGUMENT) si riprova senza, tanto `normalizza`
+        // valida comunque la risposta.
+        const messaggio = errore instanceof Error ? errore.message : "";
+        if (
+          schemaAttivo &&
+          messaggio.includes("INVALID_ARGUMENT") &&
+          /schema/i.test(messaggio)
+        ) {
+          console.warn("Schema JSON rifiutato da Gemini, riprovo senza.", messaggio);
+          schemaAttivo = undefined;
+          return genera();
+        }
+        throw errore;
+      }
+    };
 
     for (let tentativo = 0; tentativo < 2; tentativo += 1) {
-      const result = await generaContenutoConRetry(genAI, {
-        model: MODELLO,
-        contents: [{ role: "user", parts: parti }],
-        config: {
-          responseMimeType: "application/json",
-          ...(schema ? { responseJsonSchema: schema } : {}),
-          maxOutputTokens,
-          temperature: 0.1,
-        },
-      });
+      const result = await genera();
 
       const candidato = result.candidates?.[0];
       if (candidato?.finishReason === FinishReason.MAX_TOKENS) {
@@ -157,12 +179,15 @@ export type ProgrammaEstratto = {
   note: string[];
 };
 
+// Niente maxItems: un limite sulla lunghezza di un array di oggetti fa
+// esplodere gli stati del decoder vincolato e Gemini risponde 400 ("too many
+// states for serving"). Il limite di 50 voci è chiesto nel prompt e
+// applicato da normalizza.
 const SCHEMA_PROGRAMMA = {
   type: "object",
   properties: {
     programma: {
       type: "array",
-      maxItems: 50,
       items: {
         type: "object",
         properties: {

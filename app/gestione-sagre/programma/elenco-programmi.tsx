@@ -3,6 +3,8 @@
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ExternalLink,
   ImageOff,
   Loader2,
   RefreshCw,
@@ -12,6 +14,8 @@ import {
 import { useMemo, useState } from "react";
 import {
   estraiESalvaProgramma,
+  leggiProgramma,
+  type AttivitaSalvata,
   type RisultatoEstrazioneProgramma,
 } from "./actions";
 
@@ -54,12 +58,133 @@ function periodo(sagra: SagraProgramma): string {
   return `${inizio} – ${fine}`;
 }
 
+function formattaGiorno(giorno: string | null): string {
+  if (!giorno) return "Giorno da definire";
+  const data = new Date(`${giorno}T00:00:00`);
+  if (Number.isNaN(data.getTime())) return giorno;
+  const testo = data.toLocaleDateString("it-IT", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  return testo.charAt(0).toUpperCase() + testo.slice(1);
+}
+
+function ProgrammaSalvato({ attivita }: { attivita: AttivitaSalvata[] }) {
+  const perGiorno = new Map<string, AttivitaSalvata[]>();
+  for (const voce of attivita) {
+    const chiave = voce.giorno ?? "";
+    perGiorno.set(chiave, [...(perGiorno.get(chiave) ?? []), voce]);
+  }
+
+  return (
+    <div className="space-y-4">
+      {[...perGiorno.entries()].map(([giorno, voci]) => (
+        <div key={giorno || "senza-data"}>
+          <p className="text-sm font-bold">{formattaGiorno(giorno || null)}</p>
+          <ol className="mt-1.5 overflow-hidden rounded-xl border border-beige bg-white px-3">
+            {voci.map((voce) => (
+              <li
+                key={voce.id}
+                className="grid grid-cols-[5.5rem_1fr] gap-3 border-b border-beige py-2 text-sm last:border-b-0"
+              >
+                <span className="font-bold text-primary-ink">
+                  {voce.oraInizio
+                    ? voce.oraFine
+                      ? `${voce.oraInizio}–${voce.oraFine}`
+                      : voce.oraInizio
+                    : "—"}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-semibold leading-snug">{voce.titolo}</p>
+                  {voce.descrizione ? (
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                      {voce.descrizione}
+                    </p>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EsitoEstrazione({ esito }: { esito: RisultatoEstrazioneProgramma }) {
+  if (esito.esito === "errore") {
+    return (
+      <p
+        role="alert"
+        className="flex items-start gap-2 rounded-xl bg-primary/10 p-3 text-sm font-semibold text-primary-ink"
+      >
+        <AlertCircle aria-hidden size={17} className="mt-0.5 shrink-0" />
+        {esito.messaggio}
+      </p>
+    );
+  }
+
+  const segnalazioni = [...esito.note, ...esito.avvisi];
+  return (
+    <div role="status" className="space-y-2 rounded-xl bg-green/10 p-3 text-sm">
+      <p className="flex items-start gap-2 font-semibold text-green">
+        <CheckCircle2 aria-hidden size={17} className="mt-0.5 shrink-0" />
+        {esito.salvate} attività salvate
+        {esito.scartate > 0
+          ? ` (${esito.scartate} scartate perché senza data valida nel periodo della sagra)`
+          : ""}
+        .
+      </p>
+      {segnalazioni.length > 0 ? (
+        <ul className="list-disc space-y-1 pl-6 text-xs text-ink">
+          {segnalazioni.map((voce) => (
+            <li key={voce}>{voce}</li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
   const [attivita, setAttivita] = useState(sagra.attivita);
   const [inCorso, setInCorso] = useState(false);
   const [esito, setEsito] = useState<RisultatoEstrazioneProgramma | null>(null);
+  const [aperto, setAperto] = useState(false);
+  const [programma, setProgramma] = useState<AttivitaSalvata[] | null>(null);
+  const [caricando, setCaricando] = useState(false);
+  const [erroreProgramma, setErroreProgramma] = useState<string | null>(null);
 
   const senzaFonti = !sagra.locandina && !sagra.haLinkUfficiale;
+  const idPannello = `programma-sagra-${sagra.id}`;
+
+  async function caricaProgramma() {
+    setCaricando(true);
+    setErroreProgramma(null);
+    try {
+      const risultato = await leggiProgramma(sagra.id);
+      if (risultato.esito === "errore") {
+        setErroreProgramma(risultato.messaggio);
+      } else {
+        setProgramma(risultato.attivita);
+        setAttivita(risultato.attivita.length);
+      }
+    } catch (err) {
+      console.error(err);
+      setErroreProgramma("Non è stato possibile caricare il programma.");
+    } finally {
+      setCaricando(false);
+    }
+  }
+
+  function alterna() {
+    const prossimo = !aperto;
+    setAperto(prossimo);
+    // Il programma si carica alla prima apertura; dopo un'estrazione viene
+    // ricaricato esplicitamente.
+    if (prossimo && programma === null && !caricando) void caricaProgramma();
+  }
 
   async function estrai() {
     const sostituisci = attivita > 0;
@@ -74,18 +199,23 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
 
     setInCorso(true);
     setEsito(null);
+    setAperto(true);
     try {
       const risultato = await estraiESalvaProgramma({
         idSagra: sagra.id,
         sostituisci,
       });
-      // Programma comparso nel frattempo (altra sessione): aggiorna il
-      // conteggio così il prossimo clic chiede conferma.
-      if (risultato.esito === "errore" && risultato.esistenti) {
-        setAttivita(risultato.esistenti);
-      }
-      if (risultato.esito === "successo") setAttivita(risultato.salvate);
       setEsito(risultato);
+      // Si mostra sempre il programma effettivamente salvato: quello nuovo,
+      // quello comparso nel frattempo da un'altra sessione o, in caso di
+      // errore, quello rimasto invariato.
+      if (
+        risultato.esito === "successo" ||
+        risultato.esistenti ||
+        programma === null
+      ) {
+        await caricaProgramma();
+      }
     } catch (err) {
       console.error(err);
       setEsito({
@@ -98,43 +228,53 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
   }
 
   return (
-    <li className="rounded-2xl bg-surface p-3 shadow-sm sm:p-4">
-      <div className="flex items-center gap-3 sm:gap-4">
-        {sagra.locandina ? (
-          <a
-            href={sagra.locandina}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Apri la locandina"
-            className="shrink-0"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+    <li className="overflow-hidden rounded-2xl bg-surface shadow-sm">
+      <div className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
+        <button
+          type="button"
+          onClick={alterna}
+          aria-expanded={aperto}
+          aria-controls={idPannello}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left sm:gap-4"
+        >
+          {sagra.locandina ? (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={sagra.locandina}
-              alt={`Locandina ${sagra.nome}`}
+              alt=""
               loading="lazy"
               decoding="async"
-              className="h-20 w-16 rounded-xl bg-beige/40 object-cover"
+              className="h-20 w-16 shrink-0 rounded-xl bg-beige/40 object-cover"
             />
-          </a>
-        ) : (
-          <span
-            title="Nessuna locandina"
-            className="flex h-20 w-16 shrink-0 items-center justify-center rounded-xl bg-beige/40 text-muted"
-          >
-            <ImageOff aria-hidden size={20} />
+          ) : (
+            <span
+              title="Nessuna locandina"
+              className="flex h-20 w-16 shrink-0 items-center justify-center rounded-xl bg-beige/40 text-muted"
+            >
+              <ImageOff aria-hidden size={20} />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-title text-lg">
+              {sagra.nome}
+            </span>
+            <span className="mt-0.5 block text-sm text-muted">
+              {periodo(sagra)}
+            </span>
+            <span
+              className={`mt-1 block text-xs font-bold ${
+                attivita > 0 ? "text-green" : "text-muted"
+              }`}
+            >
+              {attivita > 0 ? `${attivita} attività in programma` : "Nessun programma"}
+            </span>
           </span>
-        )}
-
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-title text-lg">{sagra.nome}</p>
-          <p className="mt-0.5 text-sm text-muted">{periodo(sagra)}</p>
-          {attivita > 0 ? (
-            <p className="mt-1 text-xs font-bold text-green">
-              {attivita} attività in programma
-            </p>
-          ) : null}
-        </div>
+          <ChevronDown
+            aria-hidden
+            size={20}
+            className={`shrink-0 text-muted transition ${aperto ? "rotate-180" : ""}`}
+          />
+        </button>
 
         <button
           type="button"
@@ -158,42 +298,47 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
         </button>
       </div>
 
-      {esito ? (
+      {aperto ? (
         <div
-          role={esito.esito === "errore" ? "alert" : "status"}
-          className="mt-3 space-y-1.5 border-t border-beige pt-3 text-sm"
+          id={idPannello}
+          className="space-y-4 border-t border-beige bg-cream/40 p-3 sm:p-4"
         >
-          {esito.esito === "successo" ? (
-            <>
-              <p className="flex items-start gap-2 font-semibold text-green">
-                <CheckCircle2 aria-hidden size={17} className="mt-0.5 shrink-0" />
-                {esito.salvate} attività salvate
-                {esito.scartate > 0
-                  ? ` (${esito.scartate} scartate perché senza data valida nel periodo della sagra)`
-                  : ""}
-                .
-              </p>
-              {[...esito.note, ...esito.avvisi].length > 0 ? (
-                <details className="text-muted">
-                  <summary className="cursor-pointer text-xs font-bold">
-                    {esito.note.length > 0
-                      ? `${esito.note.length} ${esito.note.length === 1 ? "nota" : "note"} da verificare`
-                      : "Avvisi sulle fonti"}
-                  </summary>
-                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs">
-                    {[...esito.note, ...esito.avvisi].map((voce) => (
-                      <li key={voce}>{voce}</li>
-                    ))}
-                  </ul>
-                </details>
-              ) : null}
-            </>
-          ) : (
-            <p className="flex items-start gap-2 font-semibold text-primary-ink">
-              <AlertCircle aria-hidden size={17} className="mt-0.5 shrink-0" />
-              {esito.messaggio}
+          {sagra.locandina ? (
+            <a
+              href={sagra.locandina}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+            >
+              <ExternalLink aria-hidden size={12} />
+              Apri la locandina
+            </a>
+          ) : null}
+
+          {inCorso ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted">
+              <Loader2 aria-hidden size={16} className="animate-spin" />
+              Estrazione da locandina e post in corso…
             </p>
-          )}
+          ) : null}
+
+          {esito ? <EsitoEstrazione esito={esito} /> : null}
+
+          {caricando && !inCorso ? (
+            <p role="status" className="text-sm text-muted">
+              Caricamento programma…
+            </p>
+          ) : erroreProgramma ? (
+            <p role="alert" className="text-sm font-semibold text-primary-ink">
+              {erroreProgramma}
+            </p>
+          ) : programma && programma.length > 0 ? (
+            <ProgrammaSalvato attivita={programma} />
+          ) : programma ? (
+            <p className="rounded-xl border border-dashed border-beige px-3 py-4 text-sm text-muted">
+              Questa sagra non ha ancora un programma.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </li>
@@ -201,8 +346,9 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
 }
 
 /**
- * Elenco compatto delle sagre: per ognuna solo nome, locandina e date, con
- * un pulsante che estrae il programma da locandina e post e lo salva.
+ * Elenco delle sagre a fisarmonica: chiusa mostra solo locandina, nome e
+ * date; aperta il programma salvato. Il pulsante estrae il programma da
+ * locandina e post, lo salva e apre la sagra per mostrare il risultato.
  */
 export default function ElencoProgrammi({
   sagre,

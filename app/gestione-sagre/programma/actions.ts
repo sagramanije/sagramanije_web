@@ -36,6 +36,77 @@ type SagraDb = RowDataPacket & {
   data_fine: string | null;
 };
 
+export type AttivitaSalvata = {
+  id: number;
+  giorno: string | null;
+  oraInizio: string | null;
+  oraFine: string | null;
+  titolo: string;
+  descrizione: string | null;
+};
+
+type AttivitaDb = RowDataPacket & {
+  id: number;
+  giorno: string | null;
+  ora_inizio: string | null;
+  ora_fine: string | null;
+  titolo: string;
+  descrizione: string | null;
+};
+
+/** Programma salvato di una sagra, in ordine cronologico. Solo lettura. */
+export async function leggiProgramma(
+  idSagra: number,
+): Promise<
+  { esito: "successo"; attivita: AttivitaSalvata[] } | { esito: "errore"; messaggio: string }
+> {
+  if (!(await sessioneAdminValida())) {
+    return {
+      esito: "errore",
+      messaggio:
+        "La sessione è scaduta. Ricarica la pagina ed effettua l’accesso.",
+    };
+  }
+  if (!Number.isInteger(idSagra) || idSagra <= 0) {
+    return { esito: "errore", messaggio: "La sagra selezionata non è valida." };
+  }
+
+  try {
+    const [righe] = await conConnessioneDb((connessione) =>
+      connessione.execute<AttivitaDb[]>(
+        `SELECT
+          id,
+          DATE_FORMAT(giorno, '%Y-%m-%d') AS giorno,
+          TIME_FORMAT(ora_inizio, '%H:%i') AS ora_inizio,
+          TIME_FORMAT(ora_fine, '%H:%i') AS ora_fine,
+          titolo,
+          descrizione
+        FROM attivita
+        WHERE id_sagra = ?
+        ORDER BY giorno ASC, ora_inizio IS NULL, ora_inizio ASC, id ASC`,
+        [idSagra],
+      ),
+    );
+    return {
+      esito: "successo",
+      attivita: righe.map((riga) => ({
+        id: riga.id,
+        giorno: riga.giorno,
+        oraInizio: riga.ora_inizio,
+        oraFine: riga.ora_fine,
+        titolo: riga.titolo,
+        descrizione: riga.descrizione,
+      })),
+    };
+  } catch (errore) {
+    console.error("Lettura programma fallita", errore);
+    return {
+      esito: "errore",
+      messaggio: "Non è stato possibile caricare il programma.",
+    };
+  }
+}
+
 /**
  * Estrae il programma della sagra da locandina e post ufficiale e lo salva
  * subito in attivita. Fonti e date si leggono dal database, non dal client.
