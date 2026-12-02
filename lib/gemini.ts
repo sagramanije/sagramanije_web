@@ -71,10 +71,19 @@ export async function generaContenutoConRetry(
   throw new Error("Richiesta a Gemini fallita dopo i tentativi previsti.");
 }
 
+/** Quota del modello esaurita (429 / RESOURCE_EXHAUSTED), al minuto o al giorno. */
+export function eQuotaEsaurita(errore: unknown): boolean {
+  const messaggio = messaggioDi(errore).toLowerCase();
+  return (
+    messaggio.includes("429") ||
+    messaggio.includes("quota") ||
+    messaggio.includes("resource_exhausted")
+  );
+}
+
 /** Messaggio utente per i casi noti (quota, sovraccarico); null se non riconosciuto. */
 export function messaggioErroreGemini(errore: unknown): string | null {
-  const messaggio = messaggioDi(errore).toLowerCase();
-  if (messaggio.includes("429") || messaggio.includes("quota")) {
+  if (eQuotaEsaurita(errore)) {
     return "Limite richieste raggiunto su Gemini (Errore 429). Riprova tra qualche minuto.";
   }
   if (eSovraccarico(errore)) {

@@ -1,6 +1,7 @@
 import "server-only";
 import {
   estraiProgramma,
+  NOME_MODELLO_RISERVA,
   scaricaLocandinaDaUrl,
   type ProgrammaEstratto,
 } from "./programma-ai";
@@ -104,6 +105,11 @@ export async function estraiProgrammaDaFonti({
     dataFine: dataValida(dataFine),
   });
   if (risultato.esito === "errore") return risultato;
+  if (risultato.data.modelloRiserva) {
+    avvisi.unshift(
+      `Quota di Gemini 3.8 Flash esaurita: programma estratto con il modello di riserva (${NOME_MODELLO_RISERVA}), meno preciso sui calendari lunghi. Controlla che non manchino attività.`,
+    );
+  }
 
   return {
     esito: "successo",

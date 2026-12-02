@@ -2,6 +2,7 @@ import "server-only";
 import type { IncomingMessage } from "node:http";
 import { FinishReason, GoogleGenAI, type Part } from "@google/genai";
 import {
+  eQuotaEsaurita,
   generaContenutoConRetry,
   messaggioErroreGemini,
   mimeTypeGemini,
@@ -15,9 +16,19 @@ export type RisultatoAi<T> =
   | { esito: "successo"; data: T }
   | { esito: "errore"; messaggio: string };
 
+type RispostaGemini<T> =
+  | { esito: "successo"; data: T; modelloRiserva: boolean }
+  | { esito: "errore"; messaggio: string };
+
 class ErroreRispostaAi extends Error {}
 
-const MODELLO = "gemini-3.5-flash";
+// Sul piano gratuito 3.8 Flash ha pochissima quota (5 al minuto, 20 al
+// giorno) ma legge meglio i calendari fitti; Flash Lite ne ha molta di più
+// (500 al giorno, condivisa col crawler) ed entra in gioco solo quando la
+// quota del principale è esaurita.
+const MODELLO_PRINCIPALE = "gemini-3.8-flash";
+const MODELLO_RISERVA = "gemini-3.5-flash-lite";
+export const NOME_MODELLO_RISERVA = "Gemini 3.5 Flash Lite";
 const MAX_BYTES_LOCANDINA = 20 * 1024 * 1024;
 
 /** Se la locandina non riporta l'anno l'AI tende a usare quello passato. */
@@ -75,8 +86,10 @@ function normalizzaVociProgramma(
 
 /**
  * Chiede a Gemini una risposta JSON e la passa a `normalizza`. Ritenta una
- * volta se la risposta è troncata o non valida; gli errori noti (quota,
- * sovraccarico) diventano messaggi leggibili per chi compila il form.
+ * volta se la risposta è troncata o non valida; se la quota del modello
+ * principale è esaurita passa al modello di riserva e lo segnala in
+ * `modelloRiserva`. Gli errori noti (quota, sovraccarico) diventano
+ * messaggi leggibili per chi usa il pannello.
  */
 async function richiediJsonAGemini<T>({
   parti,
@@ -88,7 +101,7 @@ async function richiediJsonAGemini<T>({
   schema?: unknown;
   maxOutputTokens?: number;
   normalizza: (json: unknown) => T;
-}): Promise<RisultatoAi<T>> {
+}): Promise<RispostaGemini<T>> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return { esito: "errore", messaggio: "Chiave API Gemini mancante nel server." };
@@ -98,11 +111,14 @@ async function richiediJsonAGemini<T>({
     const genAI = new GoogleGenAI({ apiKey });
     let ultimoErrore: ErroreRispostaAi | undefined;
     let schemaAttivo = schema;
+    let modello = MODELLO_PRINCIPALE;
 
-    const genera = async () => {
+    const genera = async (): Promise<
+      Awaited<ReturnType<typeof generaContenutoConRetry>>
+    > => {
       try {
         return await generaContenutoConRetry(genAI, {
-          model: MODELLO,
+          model: modello,
           contents: [{ role: "user", parts: parti }],
           config: {
             responseMimeType: "application/json",
@@ -123,6 +139,13 @@ async function richiediJsonAGemini<T>({
         ) {
           console.warn("Schema JSON rifiutato da Gemini, riprovo senza.", messaggio);
           schemaAttivo = undefined;
+          return genera();
+        }
+        if (modello === MODELLO_PRINCIPALE && eQuotaEsaurita(errore)) {
+          console.warn(
+            `Quota di ${MODELLO_PRINCIPALE} esaurita, passo a ${MODELLO_RISERVA}.`,
+          );
+          modello = MODELLO_RISERVA;
           return genera();
         }
         throw errore;
@@ -149,7 +172,11 @@ async function richiediJsonAGemini<T>({
             "L'AI ha restituito una risposta incompleta. Riprova l'analisi.",
           );
         }
-        return { esito: "successo", data: normalizza(json) };
+        return {
+          esito: "successo",
+          data: normalizza(json),
+          modelloRiserva: modello === MODELLO_RISERVA,
+        };
       } catch (error) {
         if (!(error instanceof ErroreRispostaAi)) throw error;
         ultimoErrore = error;
@@ -177,6 +204,8 @@ export type ProgrammaEstratto = {
   programma: VoceEstratta[];
   /** Differenze tra locandina e post, o avvisi utili per il programma. */
   note: string[];
+  /** Estratto con il modello di riserva perché la quota era esaurita. */
+  modelloRiserva: boolean;
 };
 
 // Niente maxItems: un limite sulla lunghezza di un array di oggetti fa
@@ -280,7 +309,7 @@ Riporta tutte le attività di tutti i giorni, una voce per ogni attività con il
     });
   }
 
-  return richiediJsonAGemini({
+  const risposta = await richiediJsonAGemini({
     parti,
     schema: SCHEMA_PROGRAMMA,
     // Calendari fitti (40-50 voci con descrizione) superano 8k token.
@@ -302,6 +331,11 @@ Riporta tutte le attività di tutti i giorni, una voce per ogni attività con il
       };
     },
   });
+  if (risposta.esito === "errore") return risposta;
+  return {
+    esito: "successo",
+    data: { ...risposta.data, modelloRiserva: risposta.modelloRiserva },
+  };
 }
 
 async function leggiCorpo(body: IncomingMessage): Promise<Buffer | null> {
