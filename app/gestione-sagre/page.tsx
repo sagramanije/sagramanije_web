@@ -100,9 +100,9 @@ export default async function GestioneSagrePage() {
               <CalendarPlus aria-hidden size={22} />
             </span>
             <div>
-              <p className="font-title text-lg">Inserisci programma</p>
+              <p className="font-title text-lg">Programmi sagre</p>
               <p className="mt-0.5 text-sm text-muted">
-                Aggiungi a mano le attività di una sagra.
+                Estrai il programma da locandina e post.
               </p>
             </div>
           </Link>

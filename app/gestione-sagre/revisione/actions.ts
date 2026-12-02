@@ -11,19 +11,14 @@ import {
   type DestinazioneLocandina,
 } from "../../../lib/locandina-storage";
 import {
-  estraiProgramma,
-  scaricaLocandinaDaUrl,
-  type ProgrammaEstratto,
-} from "../../../lib/programma-ai";
+  estraiProgrammaDaFonti,
+  type RisultatoProgrammaFonti,
+} from "../../../lib/programma-fonti";
 import {
   leggiVociProgramma,
   parametriInsertAttivita,
   verificaPeriodoVoci,
 } from "../../../lib/programma-voci";
-import {
-  estraiCaptionDaLink,
-  type FonteCaption,
-} from "../../../lib/social-caption-extractor";
 import { estraiImmagineDaLinkSocial } from "../../../lib/social-image-extractor";
 import {
   coordinata,
@@ -315,25 +310,7 @@ export async function salvaLocandinaDaSocial({
   }
 }
 
-
-export type RisultatoProgrammaBozza =
-  | ({
-      esito: "successo";
-      /** Testo del post usato nell'analisi, da mostrare per verifica. */
-      caption: { testo: string; fonte: string } | null;
-      locandinaUsata: boolean;
-      avvisi: string[];
-    } & ProgrammaEstratto)
-  | { esito: "errore"; messaggio: string };
-
-const NOMI_FONTE: Record<FonteCaption, string> = {
-  "instagram:api": "Instagram",
-  "instagram:embed": "Instagram (embed)",
-  "instagram:og": "Instagram (anteprima, può essere troncata)",
-  "facebook:post": "Facebook",
-  "facebook:og": "Facebook (anteprima, può essere troncata)",
-  pagina: "pagina web",
-};
+export type RisultatoProgrammaBozza = RisultatoProgrammaFonti;
 
 /**
  * Estrae con l'AI il programma (attivita) della bozza incrociando la
@@ -358,74 +335,5 @@ export async function estraiProgrammaBozza({
         "La sessione è scaduta. Ricarica la pagina ed effettua l’accesso.",
     };
   }
-
-  const linkLocandina = urlLocandina?.trim() ?? "";
-  const linkPost = urlPost?.trim() ?? "";
-  if (!linkLocandina && !linkPost) {
-    return {
-      esito: "errore",
-      messaggio:
-        "Inserisci l'URL della locandina o il link della pagina ufficiale.",
-    };
-  }
-
-  const dataValida = (valore: string | null) =>
-    valore && /^\d{4}-\d{2}-\d{2}$/.test(valore) ? valore : null;
-
-  const [esitoLocandina, esitoCaption] = await Promise.allSettled([
-    linkLocandina ? scaricaLocandinaDaUrl(linkLocandina) : Promise.resolve(null),
-    linkPost ? estraiCaptionDaLink(linkPost) : Promise.resolve(null),
-  ]);
-
-  const avvisi: string[] = [];
-  const locandina =
-    esitoLocandina.status === "fulfilled" ? esitoLocandina.value : null;
-  if (esitoLocandina.status === "rejected") {
-    avvisi.push(
-      esitoLocandina.reason instanceof Error
-        ? esitoLocandina.reason.message
-        : "Locandina non scaricabile.",
-    );
-  } else if (!linkLocandina) {
-    avvisi.push("Nessuna locandina: programma estratto solo dal testo del post.");
-  }
-
-  const caption =
-    esitoCaption.status === "fulfilled" ? esitoCaption.value : null;
-  if (linkPost && !caption) {
-    avvisi.push(
-      "Testo del post non recuperato (post privato, rimosso o bloccato dalla piattaforma): programma estratto solo dalla locandina.",
-    );
-  } else if (!linkPost) {
-    avvisi.push("Nessun link ufficiale: programma estratto solo dalla locandina.");
-  } else if (caption?.fonte.endsWith(":og")) {
-    avvisi.push(
-      `Testo del post letto da ${NOMI_FONTE[caption.fonte]}: potrebbe mancare la parte finale.`,
-    );
-  }
-
-  if (!locandina && !caption) {
-    return {
-      esito: "errore",
-      messaggio: `Nessuna fonte utilizzabile. ${avvisi.join(" ")}`,
-    };
-  }
-
-  const risultato = await estraiProgramma({
-    locandina,
-    caption: caption?.testo ?? null,
-    dataInizio: dataValida(dataInizio),
-    dataFine: dataValida(dataFine),
-  });
-  if (risultato.esito === "errore") return risultato;
-
-  return {
-    esito: "successo",
-    ...risultato.data,
-    caption: caption
-      ? { testo: caption.testo, fonte: NOMI_FONTE[caption.fonte] }
-      : null,
-    locandinaUsata: Boolean(locandina),
-    avvisi,
-  };
+  return estraiProgrammaDaFonti({ urlLocandina, urlPost, dataInizio, dataFine });
 }

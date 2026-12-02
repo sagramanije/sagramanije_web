@@ -126,3 +126,58 @@ export function parametriInsertAttivita(
     ]),
   };
 }
+
+const ORARIO = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function giornoValido(valore: string | null | undefined): string | null {
+  if (!valore || !/^\d{4}-\d{2}-\d{2}$/.test(valore)) return null;
+  const parsed = new Date(`${valore}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === valore
+    ? valore
+    : null;
+}
+
+/**
+ * Prepara per il salvataggio diretto le voci estratte dall'AI, senza
+ * revisione manuale: le attività senza giorno vanno al primo giorno solo se
+ * la sagra dura un giorno; quelle senza data valida o fuori dal periodo
+ * vengono scartate e contate, gli orari non validi azzerati.
+ */
+export function vociEstratteDaSalvare(
+  voci: Partial<VoceProgramma>[],
+  dataInizio: string | null,
+  dataFine: string | null,
+): { valide: VoceProgramma[]; scartate: number } {
+  const fine = dataFine ?? dataInizio;
+  const unGiorno = Boolean(dataInizio && fine === dataInizio);
+  const valide: VoceProgramma[] = [];
+  let scartate = 0;
+
+  for (const voce of voci.slice(0, MASSIMO_ATTIVITA)) {
+    const giorno =
+      giornoValido(voce.giorno?.trim()) ?? (unGiorno ? dataInizio : null);
+    const titolo = voce.titolo?.trim().slice(0, 255);
+    if (
+      !giorno ||
+      !titolo ||
+      (dataInizio && giorno < dataInizio) ||
+      (fine && giorno > fine)
+    ) {
+      scartate += 1;
+      continue;
+    }
+
+    const oraInizio = voce.oraInizio?.trim() ?? "";
+    const oraFine = voce.oraFine?.trim() ?? "";
+    valide.push({
+      giorno,
+      oraInizio: ORARIO.test(oraInizio) ? oraInizio : null,
+      oraFine: ORARIO.test(oraFine) ? oraFine : null,
+      titolo,
+      descrizione: voce.descrizione?.trim().slice(0, 20_000) || null,
+    });
+  }
+
+  return { valide, scartate };
+}

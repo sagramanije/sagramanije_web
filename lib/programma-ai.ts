@@ -15,8 +15,6 @@ export type RisultatoAi<T> =
   | { esito: "successo"; data: T }
   | { esito: "errore"; messaggio: string };
 
-export type RisultatoAnalisiProgramma = RisultatoAi<VoceEstratta[]>;
-
 class ErroreRispostaAi extends Error {}
 
 const MODELLO = "gemini-3.5-flash";
@@ -274,29 +272,6 @@ Usa SOLO informazioni presenti nelle fonti, non inventare attività.`;
       };
     },
   });
-}
-
-/** Solo locandina: usato dalla pagina admin del programma. */
-export async function estraiProgrammaDaLocandina({
-  buffer,
-  mimeType,
-  dataInizio,
-  dataFine,
-}: {
-  buffer: Buffer;
-  mimeType: string;
-  dataInizio: string | null;
-  dataFine: string | null;
-}): Promise<RisultatoAnalisiProgramma> {
-  const risultato = await estraiProgramma({
-    locandina: { buffer, mimeType },
-    caption: null,
-    dataInizio,
-    dataFine,
-  });
-  return risultato.esito === "successo"
-    ? { esito: "successo", data: risultato.data.programma }
-    : risultato;
 }
 
 async function leggiCorpo(body: IncomingMessage): Promise<Buffer | null> {

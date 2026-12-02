@@ -6,11 +6,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sessioneAdminValida } from "../../../lib/admin-auth";
 import { db } from "../../../lib/db";
+import { locandinaOriginale } from "../../../lib/sagre";
 import { Wordmark } from "../../components/wordmark";
-import ProgrammaForm, { type SagraProgramma } from "./programma-form";
+import ElencoProgrammi, { type SagraProgramma } from "./elenco-programmi";
 
 export const metadata: Metadata = {
-  title: "Inserisci programma",
+  title: "Programmi sagre",
   robots: {
     index: false,
     follow: false,
@@ -23,9 +24,11 @@ export const metadata: Metadata = {
 type SagraRiga = RowDataPacket & {
   id: number;
   nome: string;
-  citta: string;
   data_inizio: string | null;
   data_fine: string | null;
+  locandina: string | null;
+  link_pagina_ufficiale: string | null;
+  attivita: number;
 };
 
 async function getSagrePerProgramma(): Promise<SagraProgramma[]> {
@@ -33,9 +36,11 @@ async function getSagrePerProgramma(): Promise<SagraProgramma[]> {
     `SELECT
       id,
       nome_sagra AS nome,
-      citta,
       DATE_FORMAT(data_inizio, '%Y-%m-%d') AS data_inizio,
-      DATE_FORMAT(data_fine, '%Y-%m-%d') AS data_fine
+      DATE_FORMAT(data_fine, '%Y-%m-%d') AS data_fine,
+      locandina,
+      link_pagina_ufficiale,
+      (SELECT COUNT(*) FROM attivita a WHERE a.id_sagra = sagre.id) AS attivita
     FROM sagre
     where regione = 'Abruzzo'
     ORDER BY
@@ -53,9 +58,11 @@ async function getSagrePerProgramma(): Promise<SagraProgramma[]> {
   return righe.map((riga) => ({
     id: riga.id,
     nome: riga.nome,
-    citta: riga.citta,
     dataInizio: riga.data_inizio,
     dataFine: riga.data_fine,
+    locandina: locandinaOriginale(riga),
+    haLinkUfficiale: Boolean(riga.link_pagina_ufficiale?.trim()),
+    attivita: Number(riga.attivita),
   }));
 }
 
@@ -86,18 +93,19 @@ export default async function ProgrammaPage() {
               </span>
               <div>
                 <h1 className="font-title text-3xl leading-tight sm:text-4xl">
-                  Inserisci programma
+                  Programmi sagre
                 </h1>
                 <p className="mt-1 text-sm text-muted">
-                  Aggiungi manualmente le attività giorno per giorno.
+                  Estrai il programma da locandina e post ufficiale: viene
+                  salvato subito in attivita.
                 </p>
               </div>
             </div>
           </div>
         </header>
 
-        <section className="mt-7 rounded-3xl bg-surface p-4 shadow-sm sm:mt-10 sm:p-8">
-          <ProgrammaForm sagre={sagre} />
+        <section className="mt-7 sm:mt-10">
+          <ElencoProgrammi sagre={sagre} />
         </section>
       </div>
     </main>

@@ -1,0 +1,117 @@
+import "server-only";
+import {
+  estraiProgramma,
+  scaricaLocandinaDaUrl,
+  type ProgrammaEstratto,
+} from "./programma-ai";
+import {
+  estraiCaptionDaLink,
+  type FonteCaption,
+} from "./social-caption-extractor";
+
+export type RisultatoProgrammaFonti =
+  | ({
+      esito: "successo";
+      /** Testo del post usato nell'analisi, da mostrare per verifica. */
+      caption: { testo: string; fonte: string } | null;
+      locandinaUsata: boolean;
+      /** Problemi sulle fonti (locandina non scaricabile, caption assente…). */
+      avvisi: string[];
+    } & ProgrammaEstratto)
+  | { esito: "errore"; messaggio: string };
+
+const NOMI_FONTE: Record<FonteCaption, string> = {
+  "instagram:api": "Instagram",
+  "instagram:embed": "Instagram (embed)",
+  "instagram:og": "Instagram (anteprima, può essere troncata)",
+  "facebook:post": "Facebook",
+  "facebook:og": "Facebook (anteprima, può essere troncata)",
+  pagina: "pagina web",
+};
+
+function dataValida(valore: string | null): string | null {
+  return valore && /^\d{4}-\d{2}-\d{2}$/.test(valore) ? valore : null;
+}
+
+/**
+ * Scarica la locandina e il testo del post/pagina ufficiale e chiede
+ * all'AI il programma incrociando le due fonti. Basta che una delle due
+ * sia disponibile; i problemi sull'altra finiscono negli avvisi.
+ */
+export async function estraiProgrammaDaFonti({
+  urlLocandina,
+  urlPost,
+  dataInizio,
+  dataFine,
+}: {
+  urlLocandina: string | null;
+  urlPost: string | null;
+  dataInizio: string | null;
+  dataFine: string | null;
+}): Promise<RisultatoProgrammaFonti> {
+  const linkLocandina = urlLocandina?.trim() ?? "";
+  const linkPost = urlPost?.trim() ?? "";
+  if (!linkLocandina && !linkPost) {
+    return {
+      esito: "errore",
+      messaggio: "Servono l'URL della locandina o il link della pagina ufficiale.",
+    };
+  }
+
+  const [esitoLocandina, esitoCaption] = await Promise.allSettled([
+    linkLocandina ? scaricaLocandinaDaUrl(linkLocandina) : Promise.resolve(null),
+    linkPost ? estraiCaptionDaLink(linkPost) : Promise.resolve(null),
+  ]);
+
+  const avvisi: string[] = [];
+  const locandina =
+    esitoLocandina.status === "fulfilled" ? esitoLocandina.value : null;
+  if (esitoLocandina.status === "rejected") {
+    avvisi.push(
+      esitoLocandina.reason instanceof Error
+        ? esitoLocandina.reason.message
+        : "Locandina non scaricabile.",
+    );
+  } else if (!linkLocandina) {
+    avvisi.push("Nessuna locandina: programma estratto solo dal testo del post.");
+  }
+
+  const caption =
+    esitoCaption.status === "fulfilled" ? esitoCaption.value : null;
+  if (linkPost && !caption) {
+    avvisi.push(
+      "Testo del post non recuperato (post privato, rimosso o bloccato dalla piattaforma): programma estratto solo dalla locandina.",
+    );
+  } else if (!linkPost) {
+    avvisi.push("Nessun link ufficiale: programma estratto solo dalla locandina.");
+  } else if (caption?.fonte.endsWith(":og")) {
+    avvisi.push(
+      `Testo del post letto da ${NOMI_FONTE[caption.fonte]}: potrebbe mancare la parte finale.`,
+    );
+  }
+
+  if (!locandina && !caption) {
+    return {
+      esito: "errore",
+      messaggio: `Nessuna fonte utilizzabile. ${avvisi.join(" ")}`,
+    };
+  }
+
+  const risultato = await estraiProgramma({
+    locandina,
+    caption: caption?.testo ?? null,
+    dataInizio: dataValida(dataInizio),
+    dataFine: dataValida(dataFine),
+  });
+  if (risultato.esito === "errore") return risultato;
+
+  return {
+    esito: "successo",
+    ...risultato.data,
+    caption: caption
+      ? { testo: caption.testo, fonte: NOMI_FONTE[caption.fonte] }
+      : null,
+    locandinaUsata: Boolean(locandina),
+    avvisi,
+  };
+}
