@@ -10,10 +10,11 @@ import EliminaBozzaButton from "./elimina-bozza-button";
 import RevisioneForm from "./revisione-form";
 
 // Le Server Actions della pagina (estrazione del programma: caption,
-// locandina e Gemini) ereditano questo limite. Le singole fasi hanno
-// timeout propri che restano sotto i 60 s, così l'utente riceve un
-// messaggio invece di FUNCTION_INVOCATION_TIMEOUT.
-export const maxDuration = 60;
+// locandina e Gemini) ereditano questo limite. 300 s è il massimo con Fluid
+// Compute (attivo sul progetto); senza, Vercel rifiuterebbe il deploy oltre
+// i 60 s. Le singole fasi hanno timeout propri che restano sotto, così
+// l'utente riceve un messaggio invece di FUNCTION_INVOCATION_TIMEOUT.
+export const maxDuration = 300;
 
 export const metadata: Metadata = {
   title: "Revisiona bozza",

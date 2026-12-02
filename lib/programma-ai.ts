@@ -1,6 +1,11 @@
 import "server-only";
 import type { IncomingMessage } from "node:http";
-import { FinishReason, GoogleGenAI, type Part } from "@google/genai";
+import {
+  FinishReason,
+  GoogleGenAI,
+  ThinkingLevel,
+  type Part,
+} from "@google/genai";
 import {
   eQuotaEsaurita,
   generaContenutoConRetry,
@@ -95,7 +100,9 @@ async function richiediJsonAGemini<T>({
   parti,
   schema,
   maxOutputTokens = 8192,
-  timeoutMs = 40_000,
+  // Resta sotto il maxDuration (300 s) delle pagine, lasciando margine a
+  // download di caption e locandina (15 s) e al salvataggio.
+  timeoutMs = 240_000,
   normalizza,
 }: {
   parti: Part[];
@@ -131,6 +138,13 @@ async function richiediJsonAGemini<T>({
             ...(schemaAttivo ? { responseJsonSchema: schemaAttivo } : {}),
             maxOutputTokens,
             temperature: 0.1,
+            // Gemini 3 ragiona di default a livello alto, lento sui
+            // calendari lunghi; medio basta per incrociare locandina e post.
+            // Solo sul principale: il livello supportato varia per modello
+            // e Flash Lite ragiona già poco.
+            ...(modello === MODELLO_PRINCIPALE
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }
+              : {}),
             abortSignal: scadenza,
           },
         });
