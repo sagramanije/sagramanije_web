@@ -60,6 +60,13 @@ export default function ProgrammaBozza({
   const minimo = dataInizio || undefined;
   const massimo = dataFine || dataInizio || undefined;
   const nessunaFonte = !locandinaUrl.trim() && !urlPost.trim();
+  // Le righe con giorno fuori dalle date della bozza bloccano la convalida
+  // (min/max dei campi data): meglio dirlo subito che al submit.
+  const fuoriPeriodo = righe.filter(
+    (riga) =>
+      riga.giorno &&
+      ((minimo && riga.giorno < minimo) || (massimo && riga.giorno > massimo)),
+  ).length;
 
   async function estrai() {
     if (
@@ -230,6 +237,18 @@ export default function ProgrammaBozza({
             </details>
           ) : null}
         </div>
+      ) : null}
+
+      {fuoriPeriodo > 0 ? (
+        <p
+          role="alert"
+          className="flex items-start gap-2.5 rounded-2xl border border-warm/40 bg-beige/60 p-3 text-sm font-medium"
+        >
+          <AlertTriangle aria-hidden size={18} className="mt-0.5 shrink-0 text-warm" />
+          {fuoriPeriodo} {fuoriPeriodo === 1 ? "attività cade" : "attività cadono"}{" "}
+          fuori dalle date della sagra: correggi data di inizio/fine in alto
+          oppure rimuovile, altrimenti la convalida non parte.
+        </p>
       ) : null}
 
       <div className="space-y-4">

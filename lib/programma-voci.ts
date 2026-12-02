@@ -138,46 +138,73 @@ function giornoValido(valore: string | null | undefined): string | null {
     : null;
 }
 
+export type VociClassificate = {
+  /** Voci con giorno nel periodo della sagra. */
+  nelPeriodo: VoceProgramma[];
+  /** Voci valide ma con giorno fuori dal periodo della sagra. */
+  fuoriPeriodo: VoceProgramma[];
+  /** Voci senza titolo o senza una data ricavabile: non salvabili. */
+  scartate: number;
+};
+
 /**
- * Prepara per il salvataggio diretto le voci estratte dall'AI, senza
- * revisione manuale: le attività senza giorno vanno al primo giorno solo se
- * la sagra dura un giorno; quelle senza data valida o fuori dal periodo
- * vengono scartate e contate, gli orari non validi azzerati.
+ * Normalizza le voci (estratte dall'AI o rimandate dal client) e le divide
+ * rispetto al periodo della sagra. Gli orari non validi vengono azzerati.
+ * Le voci senza giorno vanno al giorno della sagra solo se questa dura un
+ * giorno e nessun'altra voce indica giorni diversi: altrimenti non si può
+ * sapere a quale giorno appartengono e vengono scartate.
  */
-export function vociEstratteDaSalvare(
+export function classificaVoci(
   voci: Partial<VoceProgramma>[],
   dataInizio: string | null,
   dataFine: string | null,
-): { valide: VoceProgramma[]; scartate: number } {
+): VociClassificate {
   const fine = dataFine ?? dataInizio;
-  const unGiorno = Boolean(dataInizio && fine === dataInizio);
-  const valide: VoceProgramma[] = [];
-  let scartate = 0;
-
-  for (const voce of voci.slice(0, MASSIMO_ATTIVITA)) {
-    const giorno =
-      giornoValido(voce.giorno?.trim()) ?? (unGiorno ? dataInizio : null);
-    const titolo = voce.titolo?.trim().slice(0, 255);
-    if (
-      !giorno ||
-      !titolo ||
-      (dataInizio && giorno < dataInizio) ||
-      (fine && giorno > fine)
-    ) {
-      scartate += 1;
-      continue;
-    }
-
+  const normalizzate = voci.slice(0, MASSIMO_ATTIVITA).map((voce) => {
     const oraInizio = voce.oraInizio?.trim() ?? "";
     const oraFine = voce.oraFine?.trim() ?? "";
-    valide.push({
-      giorno,
+    return {
+      giorno: giornoValido(voce.giorno?.trim()),
       oraInizio: ORARIO.test(oraInizio) ? oraInizio : null,
       oraFine: ORARIO.test(oraFine) ? oraFine : null,
-      titolo,
+      titolo: voce.titolo?.trim().slice(0, 255) ?? "",
       descrizione: voce.descrizione?.trim().slice(0, 20_000) || null,
-    });
-  }
+    };
+  });
 
-  return { valide, scartate };
+  const giornoUnico =
+    dataInizio &&
+    fine === dataInizio &&
+    normalizzate.every((voce) => !voce.giorno || voce.giorno === dataInizio)
+      ? dataInizio
+      : null;
+
+  const risultato: VociClassificate = {
+    nelPeriodo: [],
+    fuoriPeriodo: [],
+    scartate: 0,
+  };
+  for (const voce of normalizzate) {
+    const giorno = voce.giorno ?? giornoUnico;
+    if (!giorno || !voce.titolo) {
+      risultato.scartate += 1;
+      continue;
+    }
+    const completa: VoceProgramma = { ...voce, giorno };
+    if ((dataInizio && giorno < dataInizio) || (fine && giorno > fine)) {
+      risultato.fuoriPeriodo.push(completa);
+    } else {
+      risultato.nelPeriodo.push(completa);
+    }
+  }
+  return risultato;
+}
+
+/** Primo e ultimo giorno coperti dalle voci, o null se non ce ne sono. */
+export function periodoVoci(
+  voci: VoceProgramma[],
+): { inizio: string; fine: string } | null {
+  if (voci.length === 0) return null;
+  const giorni = voci.map((voce) => voce.giorno).sort();
+  return { inizio: giorni[0], fine: giorni[giorni.length - 1] };
 }

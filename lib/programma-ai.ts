@@ -230,9 +230,12 @@ export async function estraiProgramma({
   }
 
   const annoRiferimento = annoDiRiferimento(dataInizio);
+  // Le date registrate servono solo a ricavare l'anno: spesso sono parziali
+  // (es. un solo giorno per un calendario di un mese) e non devono limitare
+  // l'estrazione. Il confronto con il periodo lo fa il codice dopo.
   const contestoDateSagra = dataInizio
-    ? `La sagra si svolge nel periodo dal ${dataInizio} al ${dataFine ?? dataInizio}. L'anno di riferimento è ${annoRiferimento}.`
-    : `L'anno corrente di riferimento è ${annoRiferimento}.`;
+    ? `Nel nostro archivio l'evento è registrato dal ${dataInizio} al ${dataFine ?? dataInizio}, ma queste date possono essere incomplete o sbagliate: usale solo per capire l'anno ed estrai TUTTE le attività presenti nelle fonti, anche se cadono in altri giorni.`
+    : "";
   const fonti = [
     locandina ? "la locandina allegata" : null,
     caption ? "il testo del post ufficiale riportato tra i delimitatori" : null,
@@ -257,7 +260,7 @@ ${
 }
 Restituisci un oggetto JSON con:
 - "programma": array di massimo 50 attività, ognuna con:
-  - "giorno": stringa (formato YYYY-MM-DD. Se l'anno non è specificato, usa TASSATIVAMENTE l'anno ${annoRiferimento} e non usare MAI anni precedenti. Se non c'è una data, omettilo)
+  - "giorno": stringa (formato YYYY-MM-DD. Se l'anno non è specificato, usa TASSATIVAMENTE l'anno ${annoRiferimento} e non usare MAI anni precedenti; se il calendario prosegue oltre dicembre, i mesi dopo dicembre appartengono all'anno successivo. Se un'attività non ha una data, omettilo)
   - "oraInizio": stringa (formato HH:MM, es. "19:00", se presente, altrimenti omettilo)
   - "oraFine": stringa (formato HH:MM, se presente, altrimenti omettilo)
   - "titolo": stringa (il titolo dell'attività, es. "Apertura Stand")
@@ -265,7 +268,7 @@ Restituisci un oggetto JSON con:
   Array vuoto se le fonti non contengono un programma.
 - "note": array di brevi frasi in italiano sulle differenze di programma tra le fonti (giorni, orari, attività diverse) e sugli avvisi che lo riguardano (attività annullate o rinviate). Array vuoto se non ce ne sono.
 
-Usa SOLO informazioni presenti nelle fonti, non inventare attività.`;
+Riporta tutte le attività di tutti i giorni, una voce per ogni attività con il suo orario: non riassumere e non fermarti ai primi giorni. Le aperture ricorrenti (es. "aperto tutti i festivi") vanno nelle note, non come voci. Usa SOLO informazioni presenti nelle fonti, non inventare attività.`;
 
   const parti: Part[] = [{ text: prompt }];
   if (locandina) {
@@ -280,6 +283,8 @@ Usa SOLO informazioni presenti nelle fonti, non inventare attività.`;
   return richiediJsonAGemini({
     parti,
     schema: SCHEMA_PROGRAMMA,
+    // Calendari fitti (40-50 voci con descrizione) superano 8k token.
+    maxOutputTokens: 16_384,
     normalizza: (json) => {
       if (!json || typeof json !== "object" || Array.isArray(json)) {
         throw new ErroreRispostaAi("L'AI non ha restituito un programma valido.");
