@@ -9,11 +9,14 @@ import {
   ExternalLink,
   ImageOff,
   Loader2,
-  RefreshCw,
   Search,
-  Wand2,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import FontiProgramma, {
+  ErrorePreparazioneFonti,
+  FONTI_PROGRAMMA_VUOTE,
+  preparaFontiProgramma,
+} from "../fonti-programma";
 import {
   estraiProgrammaSagra,
   leggiProgramma,
@@ -35,6 +38,7 @@ export type SagraProgramma = {
 
 type Voce = Omit<AttivitaSalvata, "id">;
 type Estrazione = Extract<EstrazioneSagra, { esito: "successo" }>;
+type Origine = "manuale" | "scheda";
 type Esito =
   | { tipo: "errore"; messaggio: string }
   | {
@@ -42,7 +46,7 @@ type Esito =
       salvate: number;
       escluse: number;
       scartate: number;
-      immaginiPostUsate: number;
+      immaginiUsate: number;
       dateAggiornate: { inizio: string; fine: string } | null;
       segnalazioni: string[];
     };
@@ -176,7 +180,7 @@ function EsitoSalvataggio({ esito }: { esito: Esito }) {
       ? `date della sagra aggiornate a ${periodo(esito.dateAggiornate.inizio, esito.dateAggiornate.fine)}`
       : null,
     esito.escluse > 0 ? `${esito.escluse} fuori periodo non salvate` : null,
-    esito.scartate > 0 ? `${esito.scartate} senza data scartate` : null,
+    esito.scartate > 0 ? `${esito.scartate} senza titolo o data scartate` : null,
   ].filter(Boolean);
 
   return (
@@ -184,10 +188,10 @@ function EsitoSalvataggio({ esito }: { esito: Esito }) {
       <p className="flex items-start gap-2 font-semibold text-green">
         <CheckCircle2 aria-hidden size={17} className="mt-0.5 shrink-0" />
         {esito.salvate} attività salvate
-        {dettagli.length > 0 ? ` (${dettagli.join("; ")})` : ""}.
+        {dettagli.length > 0 ? ` (${dettagli.join(", ")})` : ""}.
       </p>
-      {esito.immaginiPostUsate > 0 ? (
-        <p className="text-xs text-ink">Foto del post analizzate: {esito.immaginiPostUsate}.</p>
+      {esito.immaginiUsate > 0 ? (
+        <p className="text-xs text-ink">Immagini analizzate: {esito.immaginiUsate}.</p>
       ) : null}
       <Segnalazioni voci={esito.segnalazioni} />
     </div>
@@ -207,11 +211,13 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
   const [inAttesa, setInAttesa] = useState<{
     estrazione: Estrazione;
     sostituisci: boolean;
+    origine: Origine;
   } | null>(null);
   const [aperto, setAperto] = useState(false);
   const [programma, setProgramma] = useState<AttivitaSalvata[] | null>(null);
   const [caricando, setCaricando] = useState(false);
   const [erroreProgramma, setErroreProgramma] = useState<string | null>(null);
+  const [fontiManuali, setFontiManuali] = useState(FONTI_PROGRAMMA_VUOTE);
 
   const senzaFonti = !sagra.locandina && !sagra.haLinkUfficiale;
   const idPannello = `programma-sagra-${sagra.id}`;
@@ -245,6 +251,7 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
     estrazione: Estrazione,
     sostituisci: boolean,
     estendiDate: boolean,
+    origine: Origine,
   ) {
     setInCorso("salvataggio");
     try {
@@ -253,21 +260,27 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
         voci: estrazione.voci,
         sostituisci,
         estendiDate,
+        versione: estrazione.versione,
       });
       if (risultato.esito === "errore") {
         setEsito({ tipo: "errore", messaggio: risultato.messaggio });
-        // Programma comparso nel frattempo da un'altra sessione.
-        if (risultato.esistenti) await caricaProgramma();
+        if (risultato.ricarica) {
+          setInAttesa(null);
+          await caricaProgramma();
+        }
         return;
       }
       setInAttesa(null);
+      if (origine === "manuale") {
+        setFontiManuali(FONTI_PROGRAMMA_VUOTE);
+      }
       if (risultato.dateAggiornate) setPeriodoSagra(risultato.dateAggiornate);
       setEsito({
         tipo: "salvato",
         salvate: risultato.salvate,
         escluse: risultato.escluse,
         scartate: estrazione.scartate,
-        immaginiPostUsate: estrazione.immaginiPostUsate,
+        immaginiUsate: estrazione.immaginiUsate,
         dateAggiornate: risultato.dateAggiornate,
         segnalazioni: [...estrazione.note, ...estrazione.avvisi],
       });
@@ -280,12 +293,13 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
     }
   }
 
-  async function estrai() {
+  async function estrai(origine: Origine) {
+    if (inCorso) return;
     const sostituisci = attivita > 0;
     if (
       sostituisci &&
       !confirm(
-        `“${sagra.nome}” ha già ${attivita} attività. Sostituirle con il programma estratto da locandina e post?`,
+        `“${sagra.nome}” ha già ${attivita} attività. Vuoi sostituirle con il nuovo programma?`,
       )
     ) {
       return;
@@ -294,29 +308,36 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
     setInCorso("estrazione");
     setEsito(null);
     setInAttesa(null);
-    setAperto(true);
-    if (programma === null) void caricaProgramma();
     try {
-      const risultato = await estraiProgrammaSagra(sagra.id);
+      const fonti = origine === "manuale" ? await preparaFontiProgramma(fontiManuali) : undefined;
+      const risultato = await estraiProgrammaSagra(sagra.id, fonti);
       if (risultato.esito === "errore") {
         setEsito({ tipo: "errore", messaggio: risultato.messaggio });
-        setInCorso(null);
         return;
       }
-      if (risultato.fuoriPeriodo === 0) {
-        await salva(risultato, sostituisci, false);
+      setPeriodoSagra(risultato.periodoSagra);
+      const ultimoIdVisibile = programma?.reduce((ultimo, voce) => Math.max(ultimo, voce.id), 0);
+      if (programma && (ultimoIdVisibile || null) !== risultato.versione.ultimoId) {
+        setEsito({ tipo: "errore", messaggio: "Il programma della sagra è cambiato. Avvia una nuova analisi." });
+        await caricaProgramma();
         return;
       }
-      // Alcune attività cadono fuori dalle date registrate: nessun
-      // salvataggio finché non si sceglie come procedere.
-      setInAttesa({ estrazione: risultato, sostituisci });
-      setInCorso(null);
+      const daVerificare = risultato.fuoriPeriodo > 0 ||
+        (origine === "manuale" && (risultato.note.length > 0 || risultato.scartate > 0));
+      if (!daVerificare) {
+        await salva(risultato, sostituisci, false, origine);
+        return;
+      }
+      setInAttesa({ estrazione: risultato, sostituisci, origine });
     } catch (err) {
       console.error(err);
       setEsito({
         tipo: "errore",
-        messaggio: "Errore durante l'estrazione del programma.",
+        messaggio: err instanceof ErrorePreparazioneFonti
+          ? err.message
+          : "Errore durante l'estrazione del programma.",
       });
+    } finally {
       setInCorso(null);
     }
   }
@@ -332,7 +353,7 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
 
   let periodoEsteso: { inizio: string; fine: string } | null = null;
   const programmaInAttesa = inAttesa?.estrazione.periodoProgramma;
-  if (programmaInAttesa) {
+  if (programmaInAttesa && inAttesa.estrazione.fuoriPeriodo > 0) {
     const fineSagra = periodoSagra.fine ?? periodoSagra.inizio;
     periodoEsteso = {
       inizio:
@@ -348,7 +369,7 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
 
   return (
     <li className="overflow-hidden rounded-2xl bg-surface shadow-sm">
-      <div className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
+      <div className="flex p-3 sm:p-4">
         <button
           type="button"
           onClick={alterna}
@@ -396,31 +417,6 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
             className={`shrink-0 text-muted transition ${aperto ? "rotate-180" : ""}`}
           />
         </button>
-
-        <button
-          type="button"
-          onClick={estrai}
-          disabled={inCorso !== null || senzaFonti}
-          title={senzaFonti ? "Nessuna locandina né link ufficiale" : undefined}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-2xl bg-primary/10 px-3 py-2 text-sm font-bold text-primary-ink transition hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
-        >
-          {inCorso ? (
-            <Loader2 aria-hidden size={17} className="animate-spin" />
-          ) : attivita > 0 ? (
-            <RefreshCw aria-hidden size={17} />
-          ) : (
-            <Wand2 aria-hidden size={17} />
-          )}
-          <span className="hidden sm:inline">
-            {inCorso === "estrazione"
-              ? "Estrazione…"
-              : inCorso === "salvataggio"
-                ? "Salvataggio…"
-                : attivita > 0
-                  ? "Rifai"
-                  : "Estrai"}
-          </span>
-        </button>
       </div>
 
       {aperto ? (
@@ -428,6 +424,24 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
           id={idPannello}
           className="space-y-4 border-t border-beige bg-cream/40 p-3 sm:p-4"
         >
+          <FontiProgramma
+            fonti={fontiManuali}
+            onChange={setFontiManuali}
+            onAnalizza={() => void estrai("manuale")}
+            occupato={inCorso !== null}
+            etichetta="Analizza e salva il programma"
+          />
+
+          {!senzaFonti ? (
+            <button
+              type="button"
+              disabled={inCorso !== null}
+              onClick={() => void estrai("scheda")}
+              className="mr-4 text-left text-xs font-bold text-primary-ink hover:underline disabled:opacity-60"
+            >
+              Analizza la locandina e il post della scheda
+            </button>
+          ) : null}
           {sagra.locandina ? (
             <a
               href={sagra.locandina}
@@ -440,10 +454,10 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
             </a>
           ) : null}
 
-          {inCorso === "estrazione" ? (
+          {inCorso ? (
             <p role="status" className="flex items-center gap-2 text-sm text-muted">
               <Loader2 aria-hidden size={16} className="animate-spin" />
-              Estrazione da locandina e post in corso…
+              {inCorso === "estrazione" ? "Analisi delle fonti in corso…" : "Salvataggio del programma…"}
             </p>
           ) : null}
 
@@ -458,24 +472,19 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
                     size={17}
                     className="mt-0.5 shrink-0 text-warm"
                   />
-                  <span>
-                    Il programma va da{" "}
-                    {periodo(
-                      inAttesa.estrazione.periodoProgramma?.inizio ?? null,
-                      inAttesa.estrazione.periodoProgramma?.fine ?? null,
-                    )}
-                    , ma la sagra è registrata{" "}
-                    {periodoSagra.inizio
-                      ? `per ${periodo(periodoSagra.inizio, periodoSagra.fine)}`
-                      : "senza date"}
-                    : {inAttesa.estrazione.fuoriPeriodo} attività su{" "}
-                    {inAttesa.estrazione.voci.length} sono fuori periodo. Non è
-                    stato ancora salvato nulla.
-                  </span>
+                  {periodoEsteso ? (
+                    <span>
+                      {inAttesa.estrazione.fuoriPeriodo} attività su {inAttesa.estrazione.voci.length}{" "}
+                      cadono fuori dal periodo registrato ({periodo(periodoSagra.inizio, periodoSagra.fine)}).
+                      Verifica prima di salvare.
+                    </span>
+                  ) : (
+                    <span>Verifica le segnalazioni e il programma prima di salvarlo.</span>
+                  )}
                 </p>
-                {inAttesa.estrazione.immaginiPostUsate > 0 ? (
+                {inAttesa.estrazione.immaginiUsate > 0 ? (
                   <p className="text-xs text-ink">
-                    Foto del post analizzate: {inAttesa.estrazione.immaginiPostUsate}.
+                    Immagini analizzate: {inAttesa.estrazione.immaginiUsate}.
                   </p>
                 ) : null}
                 <Segnalazioni
@@ -484,39 +493,39 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
                     ...inAttesa.estrazione.avvisi,
                     ...(inAttesa.estrazione.scartate > 0
                       ? [
-                          `${inAttesa.estrazione.scartate} attività senza data ricavabile verranno scartate.`,
+                          `Attività senza titolo o data ricavabile escluse dal programma: ${inAttesa.estrazione.scartate}.`,
                         ]
                       : []),
                   ]}
                 />
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={inCorso !== null}
-                    onClick={() =>
-                      void salva(inAttesa.estrazione, inAttesa.sostituisci, true)
-                    }
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-white transition hover:bg-primary/90 disabled:opacity-60"
-                  >
-                    <CalendarRange aria-hidden size={15} />
-                    Estendi le date a{" "}
-                    {periodo(periodoEsteso?.inizio ?? null, periodoEsteso?.fine ?? null)}{" "}
-                    e salva tutte ({inAttesa.estrazione.voci.length})
-                  </button>
+                  {periodoEsteso ? (
+                    <button
+                      type="button"
+                      disabled={inCorso !== null}
+                      onClick={() =>
+                        void salva(inAttesa.estrazione, inAttesa.sostituisci, true, inAttesa.origine)
+                      }
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-white transition hover:bg-primary/90 disabled:opacity-60"
+                    >
+                      <CalendarRange aria-hidden size={15} />
+                      Estendi le date a {periodo(periodoEsteso.inizio, periodoEsteso.fine)}{" "}
+                      e salva tutte ({inAttesa.estrazione.voci.length})
+                    </button>
+                  ) : null}
                   {inAttesa.estrazione.voci.length >
                   inAttesa.estrazione.fuoriPeriodo ? (
                     <button
                       type="button"
                       disabled={inCorso !== null}
                       onClick={() =>
-                        void salva(inAttesa.estrazione, inAttesa.sostituisci, false)
+                        void salva(inAttesa.estrazione, inAttesa.sostituisci, false, inAttesa.origine)
                       }
                       className="inline-flex min-h-10 items-center rounded-xl border border-primary bg-white px-3 py-2 text-xs font-bold text-primary-ink transition hover:bg-primary/5 disabled:opacity-60"
                     >
-                      Salva solo le{" "}
-                      {inAttesa.estrazione.voci.length -
-                        inAttesa.estrazione.fuoriPeriodo}{" "}
-                      nel periodo
+                      {inAttesa.estrazione.fuoriPeriodo > 0
+                        ? `Salva solo le ${inAttesa.estrazione.voci.length - inAttesa.estrazione.fuoriPeriodo} nel periodo`
+                        : "Salva il programma"}
                     </button>
                   ) : null}
                   <button
@@ -561,12 +570,6 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
   );
 }
 
-/**
- * Elenco delle sagre a fisarmonica: chiusa mostra solo locandina, nome e
- * date; aperta il programma salvato. Il pulsante estrae il programma da
- * locandina e post e lo salva; se alcune attività cadono fuori dalle date
- * registrate mostra un'anteprima e chiede come procedere.
- */
 export default function ElencoProgrammi({
   sagre,
 }: {

@@ -12,6 +12,7 @@ import {
 } from "../../../lib/locandina-storage";
 import {
   estraiProgrammaDaFonti,
+  estraiProgrammaDaModulo,
   type RisultatoProgrammaFonti,
 } from "../../../lib/programma-fonti";
 import {
@@ -312,21 +313,21 @@ export async function salvaLocandinaDaSocial({
 
 export type RisultatoProgrammaBozza = RisultatoProgrammaFonti;
 
-/**
- * Estrae con l'AI il programma (attivita) della bozza incrociando la
- * locandina e il testo del post/pagina ufficiale, da rivedere nel form
- * prima della convalida. Non scrive nulla sul database.
- */
+/** Estrae le voci da rivedere nel form prima della convalida. */
 export async function estraiProgrammaBozza({
   urlLocandina,
   urlPost,
   dataInizio,
   dataFine,
+  nomeSagra,
+  fonti,
 }: {
   urlLocandina: string;
   urlPost: string;
   dataInizio: string | null;
   dataFine: string | null;
+  nomeSagra: string;
+  fonti?: FormData;
 }): Promise<RisultatoProgrammaBozza> {
   if (!(await sessioneAdminValida())) {
     return {
@@ -335,5 +336,17 @@ export async function estraiProgrammaBozza({
         "La sessione è scaduta. Ricarica la pagina ed effettua l’accesso.",
     };
   }
-  return estraiProgrammaDaFonti({ urlLocandina, urlPost, dataInizio, dataFine });
+  try {
+    if (fonti !== undefined) {
+      const nome = typeof nomeSagra === "string" ? nomeSagra.trim().slice(0, 255) : "";
+      return await estraiProgrammaDaModulo(fonti, { nomeSagra: nome, dataInizio, dataFine });
+    }
+    return await estraiProgrammaDaFonti({ urlLocandina, urlPost, dataInizio, dataFine });
+  } catch (errore) {
+    if (errore instanceof ErroreValidazione) {
+      return { esito: "errore", messaggio: errore.message };
+    }
+    console.error("Estrazione programma bozza fallita", errore);
+    return { esito: "errore", messaggio: "Non è stato possibile analizzare le fonti del programma." };
+  }
 }

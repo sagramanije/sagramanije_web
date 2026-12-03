@@ -1,5 +1,3 @@
-"use client";
-
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,8 +8,14 @@ import {
   Trash2,
   Wand2,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
 import type { VoceEstratta } from "../../../../lib/programma-ai";
+import FontiProgramma, {
+  ErrorePreparazioneFonti,
+  FONTI_PROGRAMMA_VUOTE,
+  preparaFontiProgramma,
+} from "../../fonti-programma";
 import {
   estraiProgrammaBozza,
   type RisultatoProgrammaBozza,
@@ -24,38 +28,32 @@ const INPUT =
   "mt-2 min-h-12 w-full rounded-2xl border border-beige bg-white px-4 py-3 outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
 const LABEL = "text-sm font-bold";
 
-type RigaProgramma = VoceEstratta & { chiave: number };
+type RigaProgramma = VoceEstratta & { chiave: number; giorno: string };
 type Estrazione = Extract<RisultatoProgrammaBozza, { esito: "successo" }>;
 
-let ultimaChiave = 0;
-
-function righeDaVoci(voci: VoceEstratta[]): RigaProgramma[] {
-  return voci
-    .slice(0, MASSIMO_ATTIVITA)
-    .map((voce) => ({ ...voce, chiave: ++ultimaChiave }));
-}
-
-/**
- * Programma della bozza: estratto con l'AI da locandina e testo del post
- * ufficiale, o inserito a mano, viene inviato insieme al form di convalida,
- * che lo salva in attivita. I campi sono non controllati: la chiave di ogni
- * riga ne conserva i valori modificati.
- */
 export default function ProgrammaBozza({
+  nomeSagra,
   locandinaUrl,
   urlPost,
   dataInizio,
   dataFine,
+  analizzando,
+  onAnalisi,
 }: {
+  nomeSagra: string;
   locandinaUrl: string;
   urlPost: string;
   dataInizio: string;
   dataFine: string;
+  analizzando: boolean;
+  onAnalisi: (inCorso: boolean) => void;
 }) {
   const [righe, setRighe] = useState<RigaProgramma[]>([]);
-  const [analizzando, setAnalizzando] = useState(false);
   const [errore, setErrore] = useState<string | null>(null);
   const [estrazione, setEstrazione] = useState<Estrazione | null>(null);
+  const [fontiManuali, setFontiManuali] = useState(FONTI_PROGRAMMA_VUOTE);
+  const ultimaChiave = useRef(0);
+  const { pending } = useFormStatus();
 
   const minimo = dataInizio || undefined;
   const massimo = dataFine || dataInizio || undefined;
@@ -68,7 +66,16 @@ export default function ProgrammaBozza({
       ((minimo && riga.giorno < minimo) || (massimo && riga.giorno > massimo)),
   ).length;
 
-  async function estrai() {
+  function righeDaVoci(voci: VoceEstratta[], giornoPredefinito: string) {
+    return voci.slice(0, MASSIMO_ATTIVITA).map((voce) => ({
+      ...voce,
+      giorno: voce.giorno || giornoPredefinito,
+      chiave: ++ultimaChiave.current,
+    }));
+  }
+
+  async function estrai(origine: "modulo" | "scheda") {
+    if (analizzando || pending) return;
     if (
       righe.length > 0 &&
       !confirm("Sostituire le voci attuali con quelle estratte?")
@@ -76,14 +83,18 @@ export default function ProgrammaBozza({
       return;
     }
 
-    setAnalizzando(true);
+    onAnalisi(true);
     setErrore(null);
+    setEstrazione(null);
     try {
+      const fonti = origine === "modulo" ? await preparaFontiProgramma(fontiManuali) : undefined;
       const risultato = await estraiProgrammaBozza({
+        nomeSagra,
         urlLocandina: locandinaUrl,
         urlPost,
         dataInizio: dataInizio || null,
         dataFine: dataFine || null,
+        fonti,
       });
       if (risultato.esito === "errore") {
         setErrore(risultato.messaggio);
@@ -91,29 +102,19 @@ export default function ProgrammaBozza({
       }
       setEstrazione(risultato);
       if (risultato.programma.length > 0) {
-        setRighe(righeDaVoci(risultato.programma));
+        setRighe(righeDaVoci(risultato.programma, origine === "modulo" ? "" : dataInizio));
       }
     } catch (err) {
       console.error(err);
-      setErrore("Errore durante l'estrazione del programma.");
+      setErrore(err instanceof ErrorePreparazioneFonti ? err.message : "Errore durante l'estrazione del programma.");
     } finally {
-      setAnalizzando(false);
+      onAnalisi(false);
     }
   }
 
-  const fontiUsate = estrazione
-    ? [
-        estrazione.locandinaUsata ? "locandina" : null,
-        estrazione.caption ? `post (${estrazione.caption.fonte})` : null,
-        estrazione.immaginiPostUsate ? `${estrazione.immaginiPostUsate} foto del post` : null,
-      ]
-        .filter(Boolean)
-        .join(" + ")
-    : "";
-
   return (
-    <fieldset className="space-y-5 border-t border-beige pt-7">
-      <legend className="font-title text-xl">Programma</legend>
+    <fieldset disabled={pending} className="space-y-5 border-t border-beige pt-7">
+      <legend className="font-title text-xl">Programma facoltativo</legend>
 
       <input
         type="hidden"
@@ -121,16 +122,24 @@ export default function ProgrammaBozza({
         value={righe.length}
       />
 
+      <p className="text-sm text-muted">
+        {righe.length === 0
+          ? "Puoi convalidare la sagra anche senza programma."
+          : `${righe.length} attività da salvare alla convalida.`}
+      </p>
+
+      <FontiProgramma
+        fonti={fontiManuali}
+        onChange={setFontiManuali}
+        onAnalizza={() => void estrai("modulo")}
+        occupato={analizzando}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">
-          {righe.length === 0
-            ? "Nessuna attività: estraile da locandina e post o aggiungile a mano. Senza voci la sagra viene convalidata senza programma."
-            : `${righe.length} ${righe.length === 1 ? "voce" : "voci"} — verranno salvate in attivita alla convalida.`}
-        </p>
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={estrai}
+            onClick={() => void estrai("scheda")}
             disabled={analizzando || nessunaFonte}
             title={
               nessunaFonte
@@ -139,18 +148,18 @@ export default function ProgrammaBozza({
             }
             className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-primary/10 px-4 py-2 text-sm font-bold text-primary-ink transition hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {analizzando ? (
-              <Loader2 aria-hidden size={17} className="animate-spin" />
-            ) : (
-              <Wand2 aria-hidden size={17} />
-            )}
-            {analizzando ? "Analisi in corso…" : "Estrai da locandina e post"}
+            <Wand2 aria-hidden size={17} />
+            Estrai da locandina e post
           </button>
           {righe.length > 0 ? (
             <button
               type="button"
+              disabled={analizzando}
               onClick={() => {
-                if (confirm("Eliminare tutte le voci del programma?")) setRighe([]);
+                if (confirm("Rimuovere tutte le attività del programma?")) {
+                  setRighe([]);
+                  setEstrazione(null);
+                }
               }}
               className="inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 py-2 text-sm font-bold text-muted transition hover:bg-primary/10 hover:text-primary-ink"
             >
@@ -160,8 +169,8 @@ export default function ProgrammaBozza({
           ) : null}
           <button
             type="button"
-            onClick={() => setRighe([...righe, ...righeDaVoci([{}])])}
-            disabled={righe.length >= MASSIMO_ATTIVITA}
+            onClick={() => setRighe([...righe, ...righeDaVoci([{}], dataInizio)])}
+            disabled={analizzando || righe.length >= MASSIMO_ATTIVITA}
             className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-primary bg-white px-4 py-2 text-sm font-bold text-primary-ink transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus aria-hidden size={17} />
@@ -169,6 +178,13 @@ export default function ProgrammaBozza({
           </button>
         </div>
       </div>
+
+      {analizzando ? (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <Loader2 aria-hidden size={16} className="animate-spin" />
+          Analisi delle fonti in corso…
+        </p>
+      ) : null}
 
       {errore ? (
         <div
@@ -198,9 +214,16 @@ export default function ProgrammaBozza({
                   estrazione.programma.length === 1
                     ? "attività estratta"
                     : "attività estratte"
-                } da ${fontiUsate}: controllale prima di convalidare.`
-              : `Nessun programma trovato (fonti: ${fontiUsate}).`}
+                }. Controlla il programma prima di convalidare.`
+              : "Nessun programma trovato nelle fonti analizzate."}
           </p>
+
+          {estrazione.locandinaUsata || estrazione.immaginiUsate > 0 ? (
+            <p className="text-xs text-muted">
+              {estrazione.locandinaUsata ? "Locandina analizzata. " : ""}
+              {estrazione.immaginiUsate > 0 ? `Immagini allegate analizzate: ${estrazione.immaginiUsate}.` : ""}
+            </p>
+          ) : null}
 
           {estrazione.avvisi.length > 0 ? (
             <ul className="space-y-1 text-xs text-muted">
@@ -229,9 +252,7 @@ export default function ProgrammaBozza({
 
           {estrazione.caption ? (
             <details>
-              <summary className="cursor-pointer font-bold">
-                Testo del post letto
-              </summary>
+              <summary className="cursor-pointer font-bold">Testo del post ({estrazione.caption.fonte})</summary>
               <p className="mt-2 max-h-64 overflow-y-auto whitespace-pre-line text-muted">
                 {estrazione.caption.testo}
               </p>
@@ -256,6 +277,7 @@ export default function ProgrammaBozza({
         {righe.map((riga, indice) => (
           <fieldset
             key={riga.chiave}
+            disabled={analizzando}
             className="rounded-3xl border border-beige bg-cream/60 p-4 sm:p-5"
           >
             <legend className="sr-only">Attività {indice + 1}</legend>
@@ -288,7 +310,13 @@ export default function ProgrammaBozza({
                   required
                   min={minimo}
                   max={massimo}
-                  defaultValue={riga.giorno || dataInizio || ""}
+                  value={riga.giorno}
+                  onChange={(evento) => {
+                    const giorno = evento.target.value;
+                    setRighe((attuali) => attuali.map((voce) =>
+                      voce.chiave === riga.chiave ? { ...voce, giorno } : voce,
+                    ));
+                  }}
                   className={INPUT}
                 />
               </div>

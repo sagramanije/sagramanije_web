@@ -4,7 +4,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { revalidatePath } from "next/cache";
 import { sessioneAdminValida } from "../../../lib/admin-auth";
 import { conConnessioneDb } from "../../../lib/db";
-import { estraiProgrammaDaFonti } from "../../../lib/programma-fonti";
+import { estraiProgrammaDaFonti, estraiProgrammaDaModulo } from "../../../lib/programma-fonti";
 import {
   classificaVoci,
   parametriInsertAttivita,
@@ -18,12 +18,22 @@ const SESSIONE_SCADUTA =
   "La sessione è scaduta. Ricarica la pagina ed effettua l’accesso.";
 
 type Periodo = { inizio: string; fine: string };
+type VersioneProgramma = {
+  ultimoId: number | null;
+  inizio: string | null;
+  fine: string | null;
+};
 
-type SagraDb = RowDataPacket & {
-  locandina: string | null;
-  link_pagina_ufficiale: string | null;
+type PeriodoSagraDb = RowDataPacket & {
   data_inizio: string | null;
   data_fine: string | null;
+};
+
+type SagraDb = PeriodoSagraDb & {
+  nome_sagra: string;
+  locandina: string | null;
+  link_pagina_ufficiale: string | null;
+  ultimo_id: number | null;
 };
 
 export type AttivitaSalvata = {
@@ -112,17 +122,15 @@ export type EstrazioneSagra =
       note: string[];
       /** Problemi sulle fonti (caption non letta, locandina non scaricabile…). */
       avvisi: string[];
-      immaginiPostUsate: number;
+      immaginiUsate: number;
+      versione: VersioneProgramma;
     }
   | { esito: "errore"; messaggio: string };
 
-/**
- * Estrae il programma della sagra da locandina e post ufficiale, senza
- * salvarlo: il client decide come procedere in base al confronto con il
- * periodo registrato. Fonti e date si leggono dal database.
- */
+/** Estrae un programma dalle fonti inserite o da quelle registrate nella scheda. */
 export async function estraiProgrammaSagra(
   idSagra: number,
+  fonti?: FormData,
 ): Promise<EstrazioneSagra> {
   if (!(await sessioneAdminValida())) {
     return { esito: "errore", messaggio: SESSIONE_SCADUTA };
@@ -135,10 +143,12 @@ export async function estraiProgrammaSagra(
     const [sagre] = await conConnessioneDb((connessione) =>
       connessione.execute<SagraDb[]>(
         `SELECT
+          nome_sagra,
           locandina,
           link_pagina_ufficiale,
           DATE_FORMAT(data_inizio, '%Y-%m-%d') AS data_inizio,
-          DATE_FORMAT(data_fine, '%Y-%m-%d') AS data_fine
+          DATE_FORMAT(data_fine, '%Y-%m-%d') AS data_fine,
+          (SELECT MAX(id) FROM attivita WHERE id_sagra = sagre.id) AS ultimo_id
         FROM sagre
         WHERE id = ?
         LIMIT 1`,
@@ -150,19 +160,25 @@ export async function estraiProgrammaSagra(
       return { esito: "errore", messaggio: "La sagra non esiste più." };
     }
 
-    const estrazione = await estraiProgrammaDaFonti({
-      // Le locandine di sagr.it passano dal loro /_next/image: serve l'originale.
-      urlLocandina: locandinaOriginale(sagra),
-      urlPost: sagra.link_pagina_ufficiale,
-      dataInizio: sagra.data_inizio,
-      dataFine: sagra.data_fine,
-    });
+    const estrazione = fonti !== undefined
+      ? await estraiProgrammaDaModulo(fonti, {
+          nomeSagra: sagra.nome_sagra,
+          dataInizio: sagra.data_inizio,
+          dataFine: sagra.data_fine,
+        })
+      : await estraiProgrammaDaFonti({
+          urlLocandina: locandinaOriginale(sagra),
+          urlPost: sagra.link_pagina_ufficiale,
+          dataInizio: sagra.data_inizio,
+          dataFine: sagra.data_fine,
+        });
     if (estrazione.esito === "errore") return estrazione;
 
     const { nelPeriodo, fuoriPeriodo, scartate } = classificaVoci(
       estrazione.programma,
       sagra.data_inizio,
       sagra.data_fine,
+      { deduciGiornoUnico: !fonti },
     );
     const voci = [...nelPeriodo, ...fuoriPeriodo].sort(
       (a, b) =>
@@ -172,10 +188,10 @@ export async function estraiProgrammaSagra(
     if (voci.length === 0) {
       const messaggio = estrazione.programma.length === 0
         ? "Nelle fonti non è stato trovato nessun programma."
-        : `Le ${estrazione.programma.length} attività trovate non hanno una data ricavabile.`;
+        : "Verifica che le fonti riportino un titolo e una data per ogni attività.";
       return {
         esito: "errore",
-        messaggio: [messaggio, ...estrazione.avvisi].join(" "),
+        messaggio: [messaggio, ...estrazione.avvisi, ...estrazione.note].join(" "),
       };
     }
 
@@ -188,9 +204,17 @@ export async function estraiProgrammaSagra(
       periodoProgramma: periodoVoci(voci),
       note: estrazione.note,
       avvisi: estrazione.avvisi,
-      immaginiPostUsate: estrazione.immaginiPostUsate,
+      immaginiUsate: estrazione.immaginiUsate,
+      versione: {
+        ultimoId: sagra.ultimo_id,
+        inizio: sagra.data_inizio,
+        fine: sagra.data_fine,
+      },
     };
   } catch (errore) {
+    if (errore instanceof ErroreValidazione) {
+      return { esito: "errore", messaggio: errore.message };
+    }
     console.error("Estrazione programma fallita", errore);
     return {
       esito: "errore",
@@ -211,8 +235,7 @@ export type RisultatoSalvataggioProgramma =
   | {
       esito: "errore";
       messaggio: string;
-      /** Attività già presenti: il client chiede conferma per sostituirle. */
-      esistenti?: number;
+      ricarica?: boolean;
     };
 
 /** Le voci arrivano dal client: si tengono solo i campi stringa attesi. */
@@ -249,11 +272,13 @@ export async function salvaProgrammaSagra({
   voci,
   sostituisci,
   estendiDate,
+  versione,
 }: {
   idSagra: number;
   voci: VoceProgramma[];
   sostituisci: boolean;
   estendiDate: boolean;
+  versione: VersioneProgramma;
 }): Promise<RisultatoSalvataggioProgramma> {
   if (!(await sessioneAdminValida())) {
     return { esito: "errore", messaggio: SESSIONE_SCADUTA };
@@ -268,7 +293,7 @@ export async function salvaProgrammaSagra({
     const esito = await conConnessioneDb(async (connessione) => {
       await connessione.beginTransaction();
       try {
-        const [sagre] = await connessione.execute<SagraDb[]>(
+        const [sagre] = await connessione.execute<PeriodoSagraDb[]>(
           `SELECT
             DATE_FORMAT(data_inizio, '%Y-%m-%d') AS data_inizio,
             DATE_FORMAT(data_fine, '%Y-%m-%d') AS data_fine
@@ -282,17 +307,28 @@ export async function salvaProgrammaSagra({
         if (!sagra) throw new ErroreValidazione("La sagra non esiste più.");
 
         const [conteggio] = await connessione.execute<
-          (RowDataPacket & { totale: number })[]
-        >("SELECT COUNT(*) AS totale FROM attivita WHERE id_sagra = ?", [
+          (RowDataPacket & { totale: number; ultimo_id: number | null })[]
+        >("SELECT COUNT(*) AS totale, MAX(id) AS ultimo_id FROM attivita WHERE id_sagra = ?", [
           idSagra,
         ]);
         const esistenti = Number(conteggio[0]?.totale ?? 0);
+        if (
+          !versione || (conteggio[0]?.ultimo_id ?? null) !== versione.ultimoId ||
+          sagra.data_inizio !== versione.inizio || sagra.data_fine !== versione.fine
+        ) {
+          await connessione.rollback();
+          return {
+            esito: "errore" as const,
+            messaggio: "Il programma o le date della sagra sono cambiati durante l’analisi. Avvia una nuova analisi.",
+            ricarica: true,
+          };
+        }
         if (esistenti > 0 && !sostituisci) {
           await connessione.rollback();
           return {
             esito: "errore" as const,
             messaggio: `La sagra ha già ${esistenti} attività.`,
-            esistenti,
+            ricarica: true,
           };
         }
 

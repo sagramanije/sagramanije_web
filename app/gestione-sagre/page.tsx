@@ -102,7 +102,7 @@ export default async function GestioneSagrePage() {
             <div>
               <p className="font-title text-lg">Programmi sagre</p>
               <p className="mt-0.5 text-sm text-muted">
-                Estrai il programma da locandina e post.
+                Estrai il programma da immagini e testo.
               </p>
             </div>
           </Link>

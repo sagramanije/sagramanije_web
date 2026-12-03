@@ -103,8 +103,7 @@ export default async function ProgrammaPage() {
                   Programmi sagre
                 </h1>
                 <p className="mt-1 text-sm text-muted">
-                  Estrai il programma da locandina e post ufficiale: viene
-                  salvato subito in attivita.
+                  Apri una sagra e aggiungi fino a cinque immagini e il testo del programma.
                 </p>
               </div>
             </div>

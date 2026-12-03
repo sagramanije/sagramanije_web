@@ -1,9 +1,17 @@
 import "server-only";
+import sharp from "sharp";
+import {
+  FORMATI_IMMAGINI_PROGRAMMA,
+  MAX_BYTE_IMMAGINI_PROGRAMMA,
+  MAX_IMMAGINI_PROGRAMMA,
+  MAX_TESTO_PROGRAMMA,
+} from "./programma-allegati";
 import {
   estraiProgramma,
   scaricaLocandinaDaUrl,
   type ProgrammaEstratto,
 } from "./programma-ai";
+import { ErroreValidazione } from "./validazione-sagra";
 import {
   estraiContenutoDaLink,
   type FonteCaption,
@@ -15,7 +23,7 @@ export type RisultatoProgrammaFonti =
       /** Testo del post usato nell'analisi, da mostrare per verifica. */
       caption: { testo: string; fonte: string } | null;
       locandinaUsata: boolean;
-      immaginiPostUsate: number;
+      immaginiUsate: number;
       /** Problemi sulle fonti (locandina non scaricabile, caption assente…). */
       avvisi: string[];
     } & ProgrammaEstratto)
@@ -183,7 +191,72 @@ export async function estraiProgrammaDaFonti({
       ? { testo: caption.testo, fonte: NOMI_FONTE[caption.fonte] }
       : null,
     locandinaUsata: Boolean(locandina),
-    immaginiPostUsate: immaginiPost.length,
+    immaginiUsate: immaginiPost.length,
     avvisi,
+  };
+}
+
+export async function estraiProgrammaDaModulo(
+  fonti: FormData,
+  { nomeSagra, dataInizio, dataFine }: {
+    nomeSagra: string;
+    dataInizio: string | null;
+    dataFine: string | null;
+  },
+): Promise<RisultatoProgrammaFonti> {
+  if (!(fonti instanceof FormData)) {
+    throw new ErroreValidazione("Le fonti caricate non sono valide.");
+  }
+  const testoGrezzo = fonti.get("testo");
+  const testo = typeof testoGrezzo === "string" ? testoGrezzo.trim() : "";
+  const allegati = fonti.getAll("immagini");
+  if (testo.length > MAX_TESTO_PROGRAMMA) {
+    throw new ErroreValidazione(`Il testo può contenere al massimo ${MAX_TESTO_PROGRAMMA} caratteri.`);
+  }
+  if (allegati.length > MAX_IMMAGINI_PROGRAMMA) {
+    throw new ErroreValidazione(`Puoi allegare fino a ${MAX_IMMAGINI_PROGRAMMA} immagini.`);
+  }
+  const immagini = allegati.filter((allegato) => typeof allegato !== "string");
+  if (immagini.length !== allegati.length || immagini.some((immagine) => immagine.size === 0)) {
+    throw new ErroreValidazione("Uno degli allegati è vuoto o non è un file.");
+  }
+  if (!testo && immagini.length === 0) {
+    throw new ErroreValidazione("Allega almeno un’immagine o inserisci il testo del programma.");
+  }
+  if (immagini.reduce((totale, immagine) => totale + immagine.size, 0) > MAX_BYTE_IMMAGINI_PROGRAMMA) {
+    throw new ErroreValidazione("Le immagini superano il limite complessivo di 4 MB.");
+  }
+
+  const documenti = await Promise.all(immagini.map(async (immagine) => {
+    const buffer = Buffer.from(await immagine.arrayBuffer());
+    const metadati = await sharp(buffer, { limitInputPixels: 40_000_000 })
+      .metadata()
+      .catch(() => null);
+    const formato = metadati?.format;
+    if (
+      (formato !== "jpeg" && formato !== "png" && formato !== "webp") ||
+      (metadati?.pages ?? 1) > 1
+    ) {
+      throw new ErroreValidazione(`«${immagine.name}» non è leggibile come immagine JPG, PNG o WebP statica.`);
+    }
+    return { buffer, mimeType: FORMATI_IMMAGINI_PROGRAMMA[formato] };
+  }));
+
+  const risultato = await estraiProgramma({
+    locandina: null,
+    caption: testo || null,
+    immaginiPost: documenti,
+    dataInizio: dataValida(dataInizio),
+    dataFine: dataValida(dataFine),
+    sagraDaModulo: nomeSagra,
+  });
+  if (risultato.esito === "errore") return risultato;
+  return {
+    esito: "successo" as const,
+    ...risultato.data,
+    caption: null,
+    locandinaUsata: false,
+    immaginiUsate: documenti.length,
+    avvisi: [],
   };
 }

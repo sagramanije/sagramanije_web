@@ -158,6 +158,7 @@ export function classificaVoci(
   voci: Partial<VoceProgramma>[],
   dataInizio: string | null,
   dataFine: string | null,
+  { deduciGiornoUnico = true }: { deduciGiornoUnico?: boolean } = {},
 ): VociClassificate {
   const fine = dataFine ?? dataInizio;
   const normalizzate = voci.slice(0, MASSIMO_ATTIVITA).map((voce) => {
@@ -173,7 +174,7 @@ export function classificaVoci(
   });
 
   const giornoUnico =
-    dataInizio &&
+    deduciGiornoUnico && dataInizio &&
     fine === dataInizio &&
     normalizzate.every((voce) => !voce.giorno || voce.giorno === dataInizio)
       ? dataInizio
