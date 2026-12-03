@@ -213,7 +213,7 @@ export async function salvaSagra(
 
 import { GoogleGenAI } from "@google/genai";
 import {
-  generaContenutoConRetry,
+  generaContenutoLocandina,
   messaggioErroreGemini,
   mimeTypeGemini,
 } from "../../lib/gemini";
@@ -279,8 +279,7 @@ Campi richiesti:
 
 Restituisci SOLO il JSON valido.`;
 
-    const result = await generaContenutoConRetry(genAI, {
-      model: "gemini-3.5-flash",
+    const result = await generaContenutoLocandina(genAI, {
       contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { data: buffer.toString("base64"), mimeType } }] }],
       config: { responseMimeType: "application/json" },
     });

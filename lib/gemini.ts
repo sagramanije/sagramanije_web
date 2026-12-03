@@ -1,11 +1,20 @@
 import "server-only";
+import { setTimeout as attesa } from "node:timers/promises";
 import {
+  ApiError,
+  ThinkingLevel,
   type GenerateContentParameters,
   type GenerateContentResponse,
   type GoogleGenAI,
 } from "@google/genai";
 
-const TENTATIVI_MASSIMI = 3;
+export const MODELLI_GEMINI = [
+  "gemini-4-hydrogen",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+] as const;
+export type ModelloGemini = (typeof MODELLI_GEMINI)[number];
 const ATTESA_BASE_MS = 800;
 const MIME_SUPPORTATI = new Set([
   "application/pdf",
@@ -34,78 +43,61 @@ export function mimeTypeGemini(file: { name: string; type: string }): string | n
   return MIME_PER_ESTENSIONE[estensione] ?? null;
 }
 
-function attesa(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function statoErroreGemini(errore: unknown): number | undefined {
+  if (errore instanceof ApiError) return errore.status;
+
+  const messaggio = errore instanceof Error ? errore.message : String(errore);
+  if (/\b429\b|quota|resource_exhausted/i.test(messaggio)) return 429;
+  if (/\b503\b|overloaded|high demand/i.test(messaggio)) return 503;
 }
 
-function messaggioDi(errore: unknown): string {
-  return errore instanceof Error ? errore.message : String(errore);
-}
-
-function eSovraccarico(errore: unknown): boolean {
-  const messaggio = messaggioDi(errore).toLowerCase();
-  return (
-    messaggio.includes("503") ||
-    messaggio.includes("overloaded") ||
-    messaggio.includes("high demand")
-  );
-}
-
-/**
- * In caso di picchi di traffico Gemini risponde 503 anche su richieste
- * valide: un paio di retry con backoff risolvono la maggior parte dei casi
- * senza dover disturbare chi sta compilando il form.
- */
-async function conRetrySuSovraccarico<T>(chiamata: () => Promise<T>): Promise<T> {
-  for (let tentativo = 1; tentativo <= TENTATIVI_MASSIMI; tentativo++) {
+export async function conFallbackGemini<T>(
+  chiamata: (modello: ModelloGemini) => Promise<T>,
+  {
+    modelloIniziale = MODELLI_GEMINI[0],
+    segnale,
+  }: { modelloIniziale?: ModelloGemini; segnale?: AbortSignal } = {},
+): Promise<T> {
+  const modelli = MODELLI_GEMINI.slice(MODELLI_GEMINI.indexOf(modelloIniziale));
+  for (const [indice, modello] of modelli.entries()) {
+    segnale?.throwIfAborted();
     try {
-      return await chiamata();
+      return await chiamata(modello);
     } catch (errore) {
-      if (!eSovraccarico(errore) || tentativo === TENTATIVI_MASSIMI) throw errore;
-      console.warn(`Gemini sovraccarico (tentativo ${tentativo}), riprovo.`);
-      await attesa(ATTESA_BASE_MS * tentativo);
+      const stato = statoErroreGemini(errore);
+      const modelloNonDisponibile = stato === 404 || stato === 429 || stato === 503;
+      const prossimoModello = modelli[indice + 1];
+      if (segnale?.aborted || !prossimoModello || !modelloNonDisponibile) throw errore;
+      console.warn(`[gemini] ${modello} ha risposto con ${stato}, passo a ${prossimoModello}.`);
+      if (stato === 503) {
+        await attesa(ATTESA_BASE_MS * (indice + 1), undefined, { signal: segnale });
+      }
     }
   }
   throw new Error("Richiesta a Gemini fallita dopo i tentativi previsti.");
 }
 
-export function generaContenutoConRetry(
+export function generaContenutoLocandina(
   client: GoogleGenAI,
-  richiesta: GenerateContentParameters,
+  richiesta: Omit<GenerateContentParameters, "model">,
 ): Promise<GenerateContentResponse> {
-  return conRetrySuSovraccarico(() => client.models.generateContent(richiesta));
+  return conFallbackGemini((model) => {
+    const config = model === "gemini-4-hydrogen"
+      ? { ...richiesta.config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+      : richiesta.config;
+    return client.models.generateContent({ ...richiesta, model, config });
+  }, { segnale: richiesta.config?.abortSignal });
 }
 
-/**
- * Come generaContenutoConRetry ma in streaming: il retry copre l'apertura
- * della richiesta, dove arrivano 503 e 429; un errore a metà stream viene
- * propagato a chi legge.
- */
-export function generaStreamConRetry(
-  client: GoogleGenAI,
-  richiesta: GenerateContentParameters,
-): Promise<AsyncGenerator<GenerateContentResponse>> {
-  return conRetrySuSovraccarico(() =>
-    client.models.generateContentStream(richiesta),
-  );
-}
-
-/** Quota del modello esaurita (429 / RESOURCE_EXHAUSTED), al minuto o al giorno. */
-export function eQuotaEsaurita(errore: unknown): boolean {
-  const messaggio = messaggioDi(errore).toLowerCase();
-  return (
-    messaggio.includes("429") ||
-    messaggio.includes("quota") ||
-    messaggio.includes("resource_exhausted")
-  );
-}
-
-/** Messaggio utente per i casi noti (quota, sovraccarico); null se non riconosciuto. */
 export function messaggioErroreGemini(errore: unknown): string | null {
-  if (eQuotaEsaurita(errore)) {
-    return "Limite richieste raggiunto su Gemini (Errore 429). Riprova tra qualche minuto.";
+  const stato = statoErroreGemini(errore);
+  if (stato === 404) {
+    return "I modelli Gemini non sono al momento disponibili per l'analisi della locandina.";
   }
-  if (eSovraccarico(errore)) {
+  if (stato === 429) {
+    return "Gemini ha raggiunto il limite di utilizzo (errore 429). Riprova più tardi.";
+  }
+  if (stato === 503) {
     return "Il modello Gemini è momentaneamente sovraccarico (Errore 503). Riprova tra qualche secondo.";
   }
   return null;

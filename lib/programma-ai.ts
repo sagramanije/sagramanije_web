@@ -9,10 +9,11 @@ import {
   type Part,
 } from "@google/genai";
 import {
-  eQuotaEsaurita,
-  generaStreamConRetry,
+  conFallbackGemini,
   messaggioErroreGemini,
   mimeTypeGemini,
+  MODELLI_GEMINI,
+  type ModelloGemini,
 } from "./gemini";
 import type { VoceProgramma } from "./programma-voci";
 import { richiediUrlHttpsPubblico } from "./public-image-fetch";
@@ -24,19 +25,16 @@ export type RisultatoAi<T> =
   | { esito: "errore"; messaggio: string };
 
 type RispostaGemini<T> =
-  | { esito: "successo"; data: T; modelloRiserva: boolean }
+  | { esito: "successo"; data: T; modelloRiserva: ModelloGemini | null }
   | { esito: "errore"; messaggio: string };
 
 class ErroreRispostaAi extends Error {}
 
-// Sul piano gratuito 3.8 Flash ha pochissima quota (5 al minuto, 20 al
-// giorno) ma legge meglio i calendari fitti; Flash Lite ne ha molta di più
-// (500 al giorno, condivisa col crawler) ed entra in gioco solo quando la
-// quota del principale è esaurita.
-const MODELLO_PRINCIPALE = "gemini-3.8-flash";
-const MODELLO_RISERVA = "gemini-3.5-flash-lite";
-export const NOME_MODELLO_RISERVA = "Gemini 3.5 Flash Lite";
 const MAX_BYTES_LOCANDINA = 20 * 1024 * 1024;
+const LIVELLI_RAGIONAMENTO: Partial<Record<ModelloGemini, ThinkingLevel>> = {
+  "gemini-4-hydrogen": ThinkingLevel.LOW,
+  "gemini-3.8-flash": ThinkingLevel.MEDIUM,
+};
 
 /** Se la locandina non riporta l'anno l'AI tende a usare quello passato. */
 function correggiAnno(
@@ -102,7 +100,7 @@ const secondi = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
 /** Stato del tentativo in corso, per capire nei log dove si è fermato. */
 type Avanzamento = {
-  modello: string;
+  modello: ModelloGemini;
   tentativo: number;
   inizio: number;
   /** Primo testo di risposta: prima Gemini sta ancora "ragionando". */
@@ -160,10 +158,9 @@ async function leggiStream(
 
 /**
  * Chiede a Gemini una risposta JSON e la passa a `normalizza`. Ritenta una
- * volta se la risposta è troncata o non valida e c'è ancora tempo; se la
- * quota del modello principale è esaurita passa al modello di riserva e lo
- * segnala in `modelloRiserva`. Gli errori noti (quota, sovraccarico)
- * diventano messaggi leggibili per chi usa il pannello.
+ * volta se la risposta è troncata o non valida e c'è ancora tempo. In caso
+ * di indisponibilità segue l'ordine condiviso e segnala il modello di riserva.
+ * Gli errori noti diventano messaggi leggibili per chi usa il pannello.
  *
  * Ogni tentativo scrive nei log (Vercel → Logs, prefisso [programma-ai])
  * tempi e token: ragionamento, risposta e motivo di fine.
@@ -191,7 +188,7 @@ async function richiediJsonAGemini<T>({
 
   const inizioTotale = Date.now();
   const avanzamento: Avanzamento = {
-    modello: MODELLO_PRINCIPALE,
+    modello: MODELLI_GEMINI[0],
     tentativo: 0,
     inizio: inizioTotale,
     primoTestoMs: null,
@@ -205,14 +202,14 @@ async function richiediJsonAGemini<T>({
     const genAI = new GoogleGenAI({ apiKey });
     let ultimoErrore: ErroreRispostaAi | undefined;
     let schemaAttivo = schema;
-    let modello = MODELLO_PRINCIPALE;
-    const genera = async (): Promise<Generazione> => {
+    const genera = async (modello: ModelloGemini): Promise<Generazione> => {
       avanzamento.modello = modello;
       avanzamento.inizio = Date.now();
       avanzamento.primoTestoMs = null;
       avanzamento.caratteri = 0;
       try {
-        const stream = await generaStreamConRetry(genAI, {
+        const thinkingLevel = LIVELLI_RAGIONAMENTO[modello];
+        const stream = await genAI.models.generateContentStream({
           model: modello,
           contents: [{ role: "user", parts: parti }],
           config: {
@@ -222,13 +219,7 @@ async function richiediJsonAGemini<T>({
             // Niente temperature: per i modelli Gemini 3 Google raccomanda
             // il valore predefinito (1.0); valori bassi causano loop di
             // ripetizione che arrivano fino al limite di token.
-            // Gemini 3 ragiona di default a livello alto, lento sui
-            // calendari lunghi; medio basta per incrociare locandina e post.
-            // Solo sul principale: il livello supportato varia per modello
-            // e Flash Lite ragiona già poco.
-            ...(modello === MODELLO_PRINCIPALE
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }
-              : {}),
+            ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
             abortSignal: scadenza,
           },
         });
@@ -246,14 +237,7 @@ async function richiediJsonAGemini<T>({
         ) {
           console.warn("[programma-ai] Schema JSON rifiutato da Gemini, riprovo senza.", messaggio);
           schemaAttivo = undefined;
-          return genera();
-        }
-        if (modello === MODELLO_PRINCIPALE && eQuotaEsaurita(errore)) {
-          console.warn(
-            `[programma-ai] Quota di ${MODELLO_PRINCIPALE} esaurita dopo ${secondi(Date.now() - avanzamento.inizio)}, passo a ${MODELLO_RISERVA}.`,
-          );
-          modello = MODELLO_RISERVA;
-          return genera();
+          return genera(modello);
         }
         throw errore;
       }
@@ -269,7 +253,10 @@ async function richiediJsonAGemini<T>({
 
       let generazione: Generazione;
       try {
-        generazione = await genera();
+        generazione = await conFallbackGemini(genera, {
+          modelloIniziale: avanzamento.modello,
+          segnale: scadenza,
+        });
       } catch (errore) {
         if (!(errore instanceof ErroreRispostaAi)) throw errore;
         ultimoErrore = errore;
@@ -303,7 +290,9 @@ async function richiediJsonAGemini<T>({
         return {
           esito: "successo",
           data: normalizza(json),
-          modelloRiserva: modello === MODELLO_RISERVA,
+          modelloRiserva: avanzamento.modello === MODELLI_GEMINI[0]
+            ? null
+            : avanzamento.modello,
         };
       } catch (error) {
         if (!(error instanceof ErroreRispostaAi)) throw error;
@@ -347,8 +336,8 @@ export type ProgrammaEstratto = {
   programma: VoceEstratta[];
   /** Differenze tra locandina e post, o avvisi utili per il programma. */
   note: string[];
-  /** Estratto con il modello di riserva perché la quota era esaurita. */
-  modelloRiserva: boolean;
+  /** Modello alternativo che ha completato l'estrazione. */
+  modelloRiserva: ModelloGemini | null;
 };
 
 // Niente maxItems: un limite sulla lunghezza di un array di oggetti fa
