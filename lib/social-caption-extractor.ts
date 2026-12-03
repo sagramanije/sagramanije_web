@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { IncomingMessage } from "node:http";
-import { richiediUrlHttpsPubblico } from "./public-image-fetch";
+import { normalizzaUrlHttpsPubblico, richiediUrlHttpsPubblico } from "./public-image-fetch";
 import {
   decodificaStringa,
   estraiShortcodeInstagram,
@@ -10,8 +10,8 @@ import {
 } from "./social-image-extractor";
 
 /**
- * Recupera il testo (caption) di un post social o di una pagina web, da
- * incrociare con la locandina nell'analisi AI della bozza.
+ * Recupera il testo di un post o di una pagina web e le immagini pubbliche
+ * dei post Facebook da incrociare con la locandina.
  *
  * Le piattaforme cambiano spesso markup e restrizioni: ogni sorgente prova
  * più strade, dalla più completa alla più fragile, e restituisce null se
@@ -34,7 +34,12 @@ export type FonteCaption =
   | "facebook:og"
   | "pagina";
 
-export type CaptionEstratta = { testo: string; fonte: FonteCaption };
+type ContenutoPost = {
+  testo: string;
+  fonte: FonteCaption;
+  urlImmagini?: string[];
+  immaginiSoloAnteprima?: boolean;
+};
 
 async function leggiTesto(body: IncomingMessage): Promise<string | null> {
   const parti: Buffer[] = [];
@@ -86,8 +91,10 @@ function decodificaLetteraleJson(grezzo: string): string {
 
 function decodificaEntita(testo: string): string {
   return testo
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(x[0-9a-f]+|\d+);/gi, (entita, n: string) => {
+      const codice = /^x/i.test(n) ? parseInt(n.slice(1), 16) : Number(n);
+      return codice <= 0x10ffff ? String.fromCodePoint(codice) : entita;
+    })
     .replace(/&nbsp;/g, " ")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
@@ -109,16 +116,21 @@ function htmlInTesto(html: string): string {
     .trim();
 }
 
+function valoriMeta(html: string, nome: string): string[] {
+  const pattern = new RegExp(
+    `<meta[^>]+(?:property|name)=["']${nome}["'][^>]*content=(?:"([^"]*)"|'([^']*)')` +
+      `|<meta[^>]+content=(?:"([^"]*)"|'([^']*)')[^>]*(?:property|name)=["']${nome}["']`,
+    "gi",
+  );
+  return Array.from(html.matchAll(pattern), (match) =>
+    decodificaEntita(match[1] ?? match[2] ?? match[3] ?? match[4]).trim(),
+  ).filter(Boolean);
+}
+
 function meta(html: string, nomi: string[]): string | null {
   for (const nome of nomi) {
-    const pattern = new RegExp(
-      `<meta[^>]+(?:property|name)=["']${nome}["'][^>]*content=["']([^"']*)["']` +
-        `|<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${nome}["']`,
-      "i",
-    );
-    const match = pattern.exec(html);
-    const valore = match?.[1] ?? match?.[2];
-    if (valore?.trim()) return decodificaEntita(valore).trim();
+    const valore = valoriMeta(html, nome)[0];
+    if (valore) return valore;
   }
   return null;
 }
@@ -130,7 +142,7 @@ function tronca(testo: string): string {
     : pulito;
 }
 
-async function captionInstagram(url: string): Promise<CaptionEstratta | null> {
+async function captionInstagram(url: string): Promise<ContenutoPost | null> {
   const shortcode = estraiShortcodeInstagram(url);
   if (!shortcode) return null;
   const varianti = generaVariantiShortcode(shortcode);
@@ -206,12 +218,96 @@ async function captionInstagram(url: string): Promise<CaptionEstratta | null> {
   return null;
 }
 
-async function captionFacebook(url: string): Promise<CaptionEstratta | null> {
-  const html = await scaricaTesto(url, {
+function* oggettiJson(valore: unknown, profondita = 0): Generator<Record<string, unknown>> {
+  if (!valore || typeof valore !== "object" || profondita >= 80) return;
+  if (Array.isArray(valore)) {
+    for (const elemento of valore) yield* oggettiJson(elemento, profondita + 1);
+    return;
+  }
+  const oggetto = valore as Record<string, unknown>;
+  yield oggetto;
+  for (const elemento of Object.values(oggetto)) yield* oggettiJson(elemento, profondita + 1);
+}
+
+function idPostFacebook(url: URL | null): string | undefined {
+  if (!url) return;
+  return url.searchParams.get("story_fbid") ?? /\/posts\/([^/]+)/.exec(url.pathname)?.[1];
+}
+
+/** Legge gli allegati del post, lasciando fuori le foto delle storie suggerite. */
+function allegatiFacebook(html: string, urlPost: URL, testoPost: string | null) {
+  const urlCanonico = normalizzaUrlHttpsPubblico(meta(html, ["og:url"]) ?? "");
+  const idPost = idPostFacebook(urlPost) ?? idPostFacebook(urlCanonico);
+  const daPost = new Map<string, { indirizzi: string[]; testo: string | null; priorita: number }>();
+  for (const [, script] of html.matchAll(/<script\b[^>]*\btype=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    let json: unknown;
+    try {
+      json = JSON.parse(script);
+    } catch {
+      continue;
+    }
+    for (const oggetto of oggettiJson(json)) {
+      if (oggetto.__typename !== "Story" && !("message" in oggetto)) continue;
+      if (!oggetto.attachments) continue;
+      const indirizzi: string[] = [];
+      for (const allegato of oggettiJson(oggetto.attachments)) {
+        for (const chiave of ["full_image", "original_image", "photo_image", "image"]) {
+          const foto = allegato[chiave] as { uri?: unknown; url?: unknown } | undefined;
+          const indirizzo = foto?.uri ?? foto?.url;
+          if (typeof indirizzo === "string") indirizzi.push(indirizzo);
+        }
+      }
+      if (indirizzi.length === 0) continue;
+
+      const messaggio = oggetto.message as { text?: unknown } | undefined;
+      const testo = typeof messaggio?.text === "string" ? messaggio.text.trim() : null;
+      const id = oggetto.post_id ?? oggetto.story_fbid ?? oggetto.id;
+      const permalink = oggetto.url ?? oggetto.permalink_url;
+      const idPermalink = typeof permalink === "string"
+        ? idPostFacebook(normalizzaUrlHttpsPubblico(permalink))
+        : undefined;
+      const idCorrisponde = idPost && (idPost === String(id) || idPost === idPermalink);
+      const priorita = idCorrisponde ? 2 : Number(Boolean(testo && testo === testoPost));
+      const chiavePost = String(id ?? testo ?? indirizzi[0]);
+      const precedente = daPost.get(chiavePost);
+      daPost.set(chiavePost, {
+        indirizzi: [...(precedente?.indirizzi ?? []), ...indirizzi],
+        testo: testo || precedente?.testo || null,
+        priorita: Math.max(precedente?.priorita ?? 0, priorita),
+      });
+    }
+  }
+
+  const candidati = [...daPost.values()];
+  const prioritaMassima = Math.max(0, ...candidati.map((post) => post.priorita));
+  const pertinenti = candidati.filter((post) =>
+    (prioritaMassima > 0 && post.priorita === prioritaMassima) || (!idPost && candidati.length === 1),
+  );
+  return {
+    indirizzi: pertinenti.flatMap((post) => post.indirizzi),
+    testo: pertinenti.find((post) => post.testo)?.testo,
+  };
+}
+
+function immaginiFacebook(indirizzi: string[]): string[] {
+  const fotoUniche = new Map<string, string>();
+  for (const indirizzo of indirizzi) {
+    const url = normalizzaUrlHttpsPubblico(indirizzo);
+    if (!url || !url.hostname.endsWith(".fbcdn.net") || url.pathname.startsWith("/rsrc.php")) {
+      continue;
+    }
+    const nome = url.pathname.split("/").at(-1) || url.pathname;
+    if (!fotoUniche.has(nome)) fotoUniche.set(nome, url.href);
+  }
+  return [...fotoUniche.values()];
+}
+
+async function contenutoFacebook(url: URL): Promise<ContenutoPost> {
+  const html = await scaricaTesto(url.href, {
     "User-Agent": UA_FACEBOOK,
     Accept: "text/html,application/xhtml+xml",
   });
-  if (!html) return null;
+  if (!html) return { testo: "", fonte: "facebook:og", urlImmagini: [] };
 
   // Il testo completo del post sta nel JSON della pagina come message.text;
   // og:description è spesso troncata.
@@ -222,17 +318,26 @@ async function captionFacebook(url: string): Promise<CaptionEstratta | null> {
     const testo = decodificaLetteraleJson(match[1]).trim();
     if (testo && (!migliore || testo.length > migliore.length)) migliore = testo;
   }
-  if (migliore) return { testo: migliore, fonte: "facebook:post" };
+  const allegati = allegatiFacebook(html, url, migliore);
+  const fotoAllegate = immaginiFacebook(allegati.indirizzi);
+  const urlImmagini = immaginiFacebook([
+    ...fotoAllegate,
+    ...valoriMeta(html, "og:image:secure_url"),
+    ...valoriMeta(html, "og:image"),
+  ]);
+  const immaginiSoloAnteprima = fotoAllegate.length === 0 && urlImmagini.length > 0;
+  const caption = allegati.testo ?? migliore;
+  if (caption) return { testo: caption, fonte: "facebook:post", urlImmagini, immaginiSoloAnteprima };
 
   // Senza login (es. eventi) Facebook espone solo titolo e un riassunto:
   // il titolo dell'evento contiene spesso il nome della sagra.
   const titolo = meta(html, ["og:title"]);
   const og = meta(html, ["og:description", "description"]);
   const testo = [titolo, og].filter(Boolean).join("\n");
-  return testo ? { testo, fonte: "facebook:og" } : null;
+  return { testo, fonte: "facebook:og", urlImmagini, immaginiSoloAnteprima };
 }
 
-async function testoPaginaGenerica(url: string): Promise<CaptionEstratta | null> {
+async function testoPaginaGenerica(url: string): Promise<ContenutoPost | null> {
   const html = await scaricaTesto(url, {
     "User-Agent": UA_BROWSER,
     Accept: "text/html,application/xhtml+xml",
@@ -260,9 +365,9 @@ function eFileDiretto(url: URL): boolean {
   return /\.(jpe?g|png|webp|avif|gif|heic|heif|pdf)$/i.test(url.pathname);
 }
 
-export async function estraiCaptionDaLink(
+export async function estraiContenutoDaLink(
   link: string,
-): Promise<CaptionEstratta | null> {
+): Promise<ContenutoPost | null> {
   let url: URL;
   try {
     url = new URL(link.trim());
@@ -272,20 +377,20 @@ export async function estraiCaptionDaLink(
   if (eFileDiretto(url)) return null;
 
   const host = url.hostname.toLowerCase();
-  let risultato: CaptionEstratta | null;
+  let risultato: ContenutoPost | null;
   if (host.endsWith("instagram.com") || host === "instagr.am") {
     risultato = await captionInstagram(url.href);
   } else if (
-    host.endsWith("facebook.com") ||
+    host === "facebook.com" || host.endsWith(".facebook.com") ||
     host === "fb.com" ||
     host === "fb.watch"
   ) {
-    risultato = await captionFacebook(url.href);
+    risultato = await contenutoFacebook(url);
   } else {
     risultato = await testoPaginaGenerica(url.href);
   }
 
-  return risultato?.testo
-    ? { testo: tronca(risultato.testo), fonte: risultato.fonte }
+  return risultato
+    ? { ...risultato, testo: tronca(risultato.testo) }
     : null;
 }

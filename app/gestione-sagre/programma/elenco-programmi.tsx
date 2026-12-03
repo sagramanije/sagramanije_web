@@ -42,6 +42,7 @@ type Esito =
       salvate: number;
       escluse: number;
       scartate: number;
+      immaginiPostUsate: number;
       dateAggiornate: { inizio: string; fine: string } | null;
       segnalazioni: string[];
     };
@@ -185,6 +186,9 @@ function EsitoSalvataggio({ esito }: { esito: Esito }) {
         {esito.salvate} attività salvate
         {dettagli.length > 0 ? ` (${dettagli.join("; ")})` : ""}.
       </p>
+      {esito.immaginiPostUsate > 0 ? (
+        <p className="text-xs text-ink">Foto del post analizzate: {esito.immaginiPostUsate}.</p>
+      ) : null}
       <Segnalazioni voci={esito.segnalazioni} />
     </div>
   );
@@ -263,6 +267,7 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
         salvate: risultato.salvate,
         escluse: risultato.escluse,
         scartate: estrazione.scartate,
+        immaginiPostUsate: estrazione.immaginiPostUsate,
         dateAggiornate: risultato.dateAggiornate,
         segnalazioni: [...estrazione.note, ...estrazione.avvisi],
       });
@@ -468,6 +473,11 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
                     stato ancora salvato nulla.
                   </span>
                 </p>
+                {inAttesa.estrazione.immaginiPostUsate > 0 ? (
+                  <p className="text-xs text-ink">
+                    Foto del post analizzate: {inAttesa.estrazione.immaginiPostUsate}.
+                  </p>
+                ) : null}
                 <Segnalazioni
                   voci={[
                     ...inAttesa.estrazione.note,

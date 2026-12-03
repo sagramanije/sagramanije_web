@@ -112,6 +112,7 @@ export type EstrazioneSagra =
       note: string[];
       /** Problemi sulle fonti (caption non letta, locandina non scaricabile…). */
       avvisi: string[];
+      immaginiPostUsate: number;
     }
   | { esito: "errore"; messaggio: string };
 
@@ -169,12 +170,12 @@ export async function estraiProgrammaSagra(
         (a.oraInizio ?? "99").localeCompare(b.oraInizio ?? "99"),
     );
     if (voci.length === 0) {
+      const messaggio = estrazione.programma.length === 0
+        ? "Nelle fonti non è stato trovato nessun programma."
+        : `Le ${estrazione.programma.length} attività trovate non hanno una data ricavabile.`;
       return {
         esito: "errore",
-        messaggio:
-          estrazione.programma.length === 0
-            ? "Nelle fonti non è stato trovato nessun programma. Nulla è stato modificato."
-            : `Le ${estrazione.programma.length} attività trovate non hanno una data ricavabile. Nulla è stato modificato.`,
+        messaggio: [messaggio, ...estrazione.avvisi].join(" "),
       };
     }
 
@@ -187,6 +188,7 @@ export async function estraiProgrammaSagra(
       periodoProgramma: periodoVoci(voci),
       note: estrazione.note,
       avvisi: estrazione.avvisi,
+      immaginiPostUsate: estrazione.immaginiPostUsate,
     };
   } catch (errore) {
     console.error("Estrazione programma fallita", errore);

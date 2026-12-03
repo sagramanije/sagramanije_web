@@ -5,7 +5,7 @@ import {
   type ProgrammaEstratto,
 } from "./programma-ai";
 import {
-  estraiCaptionDaLink,
+  estraiContenutoDaLink,
   type FonteCaption,
 } from "./social-caption-extractor";
 
@@ -15,6 +15,7 @@ export type RisultatoProgrammaFonti =
       /** Testo del post usato nell'analisi, da mostrare per verifica. */
       caption: { testo: string; fonte: string } | null;
       locandinaUsata: boolean;
+      immaginiPostUsate: number;
       /** Problemi sulle fonti (locandina non scaricabile, caption assente…). */
       avvisi: string[];
     } & ProgrammaEstratto)
@@ -31,6 +32,8 @@ const NOMI_FONTE: Record<FonteCaption, string> = {
 
 /** Budget per la caption: Instagram prova più strade e varianti in serie. */
 const TEMPO_MASSIMO_CAPTION_MS = 15_000;
+const MAX_FOTO_POST = 6;
+const MAX_BYTES_FOTO_POST = 3 * 1024 * 1024;
 
 function entroIlTempo<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
   return new Promise((resolve, reject) => {
@@ -53,9 +56,8 @@ function dataValida(valore: string | null): string | null {
 }
 
 /**
- * Scarica la locandina e il testo del post/pagina ufficiale e chiede
- * all'AI il programma incrociando le due fonti. Basta che una delle due
- * sia disponibile; i problemi sull'altra finiscono negli avvisi.
+ * Scarica la locandina, il testo del post e le foto disponibili, poi chiede
+ * all'AI di incrociare le fonti. Se una fonte manca, lo indica negli avvisi.
  */
 export async function estraiProgrammaDaFonti({
   urlLocandina,
@@ -79,7 +81,7 @@ export async function estraiProgrammaDaFonti({
 
   const inizio = Date.now();
   const secondiDa = (da: number) => `${((Date.now() - da) / 1000).toFixed(1)}s`;
-  const [esitoLocandina, esitoCaption] = await Promise.allSettled([
+  const [esitoLocandina, esitoPost] = await Promise.allSettled([
     linkLocandina
       ? scaricaLocandinaDaUrl(linkLocandina).then((locandina) => {
           console.info(
@@ -88,24 +90,36 @@ export async function estraiProgrammaDaFonti({
           return locandina;
         })
       : Promise.resolve(null),
-    // Se la caption non arriva in tempo si procede con la sola locandina.
     linkPost
-      ? entroIlTempo(estraiCaptionDaLink(linkPost), TEMPO_MASSIMO_CAPTION_MS)
+      ? entroIlTempo(estraiContenutoDaLink(linkPost), TEMPO_MASSIMO_CAPTION_MS)
       : Promise.resolve(null),
   ]);
-  const esitoCaptionLog =
-    esitoCaption.status === "rejected"
-      ? "errore"
-      : esitoCaption.value
-        ? `${esitoCaption.value.fonte}, ${esitoCaption.value.testo.length} caratteri`
-        : "nessuna";
-  console.info(
-    `[programma-fonti] Fonti pronte in ${secondiDa(inizio)} — caption: ${esitoCaptionLog}`,
+  const post = esitoPost.status === "fulfilled" ? esitoPost.value : null;
+  const caption = post?.testo ? post : null;
+  const urlImmagini = post?.urlImmagini ?? [];
+  const esitiFoto = await Promise.allSettled(
+    urlImmagini.slice(0, MAX_FOTO_POST).map((url) => scaricaLocandinaDaUrl(url, {
+      maxBytes: MAX_BYTES_FOTO_POST,
+      timeoutMs: 5_000,
+      soloImmagini: true,
+    })),
+  );
+  const fotoScaricate = esitiFoto.flatMap((esito) =>
+    esito.status === "fulfilled" && esito.value.buffer.length > 0
+      ? [esito.value]
+      : [],
   );
 
   const avvisi: string[] = [];
   const locandina =
     esitoLocandina.status === "fulfilled" ? esitoLocandina.value : null;
+  const immaginiPost = fotoScaricate.filter((foto, indice) =>
+    !locandina?.buffer.equals(foto.buffer) &&
+    !fotoScaricate.slice(0, indice).some((altra) => altra.buffer.equals(foto.buffer)),
+  );
+  console.info(
+    `[programma-fonti] Fonti pronte in ${secondiDa(inizio)} — testo: ${caption?.testo.length ?? 0} caratteri, foto del post scaricate: ${fotoScaricate.length}/${urlImmagini.length}, foto aggiunte all'analisi: ${immaginiPost.length}`,
+  );
   if (esitoLocandina.status === "rejected") {
     avvisi.push(
       esitoLocandina.reason instanceof Error
@@ -113,24 +127,28 @@ export async function estraiProgrammaDaFonti({
         : "Locandina non scaricabile.",
     );
   } else if (!linkLocandina) {
-    avvisi.push("Nessuna locandina: programma estratto solo dal testo del post.");
+    avvisi.push("Nessuna locandina registrata nella scheda della sagra.");
   }
 
-  const caption =
-    esitoCaption.status === "fulfilled" ? esitoCaption.value : null;
   if (linkPost && !caption) {
-    avvisi.push(
-      "Testo del post non recuperato (post privato, rimosso o bloccato dalla piattaforma): programma estratto solo dalla locandina.",
-    );
+    avvisi.push("Testo del post non disponibile per l'analisi.");
   } else if (!linkPost) {
-    avvisi.push("Nessun link ufficiale: programma estratto solo dalla locandina.");
+    avvisi.push("Nessun link ufficiale registrato nella scheda della sagra.");
   } else if (caption?.fonte.endsWith(":og")) {
     avvisi.push(
       `Testo del post letto da ${NOMI_FONTE[caption.fonte]}: potrebbe mancare la parte finale.`,
     );
   }
+  if (post?.urlImmagini && urlImmagini.length === 0) {
+    avvisi.push("Facebook non ha reso disponibili foto del post da analizzare.");
+  } else if (fotoScaricate.length < urlImmagini.length) {
+    avvisi.push(`Foto del post scaricate per l'analisi: ${fotoScaricate.length} su ${urlImmagini.length}.`);
+  }
+  if (post?.immaginiSoloAnteprima && fotoScaricate.length > 0) {
+    avvisi.push("Facebook ha fornito le immagini di anteprima. Il post potrebbe contenere altre foto.");
+  }
 
-  if (!locandina && !caption) {
+  if (!locandina && !caption && immaginiPost.length === 0) {
     return {
       esito: "errore",
       messaggio: `Nessuna fonte utilizzabile. ${avvisi.join(" ")}`,
@@ -140,6 +158,7 @@ export async function estraiProgrammaDaFonti({
   const risultato = await estraiProgramma({
     locandina,
     caption: caption?.testo ?? null,
+    immaginiPost,
     dataInizio: dataValida(dataInizio),
     dataFine: dataValida(dataFine),
   });
@@ -164,6 +183,7 @@ export async function estraiProgrammaDaFonti({
       ? { testo: caption.testo, fonte: NOMI_FONTE[caption.fonte] }
       : null,
     locandinaUsata: Boolean(locandina),
+    immaginiPostUsate: immaginiPost.length,
     avvisi,
   };
 }

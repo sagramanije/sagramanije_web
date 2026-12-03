@@ -105,6 +105,7 @@ export default function ProgrammaBozza({
     ? [
         estrazione.locandinaUsata ? "locandina" : null,
         estrazione.caption ? `post (${estrazione.caption.fonte})` : null,
+        estrazione.immaginiPostUsate ? `${estrazione.immaginiPostUsate} foto del post` : null,
       ]
         .filter(Boolean)
         .join(" + ")
