@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import type { VoceEstratta } from "../../../../lib/programma-ai";
+import type { FornitoreProgramma, VoceEstratta } from "../../../../lib/programma-ai";
 import FontiProgramma, {
   ErrorePreparazioneFonti,
   FONTI_PROGRAMMA_VUOTE,
@@ -32,6 +32,7 @@ type RigaProgramma = VoceEstratta & { chiave: number; giorno: string };
 type Estrazione = Extract<RisultatoProgrammaBozza, { esito: "successo" }>;
 
 export default function ProgrammaBozza({
+  fornitorePredefinito,
   nomeSagra,
   locandinaUrl,
   urlPost,
@@ -40,6 +41,7 @@ export default function ProgrammaBozza({
   analizzando,
   onAnalisi,
 }: {
+  fornitorePredefinito: FornitoreProgramma;
   nomeSagra: string;
   locandinaUrl: string;
   urlPost: string;
@@ -52,6 +54,7 @@ export default function ProgrammaBozza({
   const [errore, setErrore] = useState<string | null>(null);
   const [estrazione, setEstrazione] = useState<Estrazione | null>(null);
   const [fontiManuali, setFontiManuali] = useState(FONTI_PROGRAMMA_VUOTE);
+  const [fornitore, setFornitore] = useState(fornitorePredefinito);
   const ultimaChiave = useRef(0);
   const { pending } = useFormStatus();
 
@@ -95,6 +98,7 @@ export default function ProgrammaBozza({
         dataInizio: dataInizio || null,
         dataFine: dataFine || null,
         fonti,
+        fornitore,
       });
       if (risultato.esito === "errore") {
         setErrore(risultato.messaggio);
@@ -130,7 +134,9 @@ export default function ProgrammaBozza({
 
       <FontiProgramma
         fonti={fontiManuali}
+        fornitore={fornitore}
         onChange={setFontiManuali}
+        onFornitore={setFornitore}
         onAnalizza={() => void estrai("modulo")}
         occupato={analizzando}
       />

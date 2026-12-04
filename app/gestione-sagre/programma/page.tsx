@@ -6,12 +6,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sessioneAdminValida } from "../../../lib/admin-auth";
 import { db } from "../../../lib/db";
+import { fornitorePredefinitoProgramma } from "../../../lib/programma-ai";
 import { locandinaOriginale } from "../../../lib/sagre";
 import { Wordmark } from "../../components/wordmark";
 import ElencoProgrammi, { type SagraProgramma } from "./elenco-programmi";
 
 // Le Server Actions della pagina (estrazione del programma: caption,
-// locandina e Gemini) ereditano questo limite. 300 s è il massimo con Fluid
+// locandina e analisi AI) ereditano questo limite. 300 s è il massimo con Fluid
 // Compute (attivo sul progetto); senza, Vercel rifiuterebbe il deploy oltre
 // i 60 s. Le singole fasi hanno timeout propri che restano sotto, così
 // l'utente riceve un messaggio invece di FUNCTION_INVOCATION_TIMEOUT.
@@ -111,7 +112,7 @@ export default async function ProgrammaPage() {
         </header>
 
         <section className="mt-7 sm:mt-10">
-          <ElencoProgrammi sagre={sagre} />
+          <ElencoProgrammi sagre={sagre} fornitorePredefinito={fornitorePredefinitoProgramma()} />
         </section>
       </div>
     </main>

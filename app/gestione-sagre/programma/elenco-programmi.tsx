@@ -12,6 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import type { FornitoreProgramma } from "../../../lib/programma-ai";
 import FontiProgramma, {
   ErrorePreparazioneFonti,
   FONTI_PROGRAMMA_VUOTE,
@@ -198,7 +199,10 @@ function EsitoSalvataggio({ esito }: { esito: Esito }) {
   );
 }
 
-function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
+function RigaSagra({ sagra, fornitorePredefinito }: {
+  sagra: SagraProgramma;
+  fornitorePredefinito: FornitoreProgramma;
+}) {
   const [periodoSagra, setPeriodoSagra] = useState({
     inizio: sagra.dataInizio,
     fine: sagra.dataFine,
@@ -218,6 +222,7 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
   const [caricando, setCaricando] = useState(false);
   const [erroreProgramma, setErroreProgramma] = useState<string | null>(null);
   const [fontiManuali, setFontiManuali] = useState(FONTI_PROGRAMMA_VUOTE);
+  const [fornitore, setFornitore] = useState(fornitorePredefinito);
 
   const senzaFonti = !sagra.locandina && !sagra.haLinkUfficiale;
   const idPannello = `programma-sagra-${sagra.id}`;
@@ -310,7 +315,7 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
     setInAttesa(null);
     try {
       const fonti = origine === "manuale" ? await preparaFontiProgramma(fontiManuali) : undefined;
-      const risultato = await estraiProgrammaSagra(sagra.id, fonti);
+      const risultato = await estraiProgrammaSagra(sagra.id, fonti, fornitore);
       if (risultato.esito === "errore") {
         setEsito({ tipo: "errore", messaggio: risultato.messaggio });
         return;
@@ -426,7 +431,9 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
         >
           <FontiProgramma
             fonti={fontiManuali}
+            fornitore={fornitore}
             onChange={setFontiManuali}
+            onFornitore={setFornitore}
             onAnalizza={() => void estrai("manuale")}
             occupato={inCorso !== null}
             etichetta="Analizza e salva il programma"
@@ -572,8 +579,10 @@ function RigaSagra({ sagra }: { sagra: SagraProgramma }) {
 
 export default function ElencoProgrammi({
   sagre,
+  fornitorePredefinito,
 }: {
   sagre: SagraProgramma[];
+  fornitorePredefinito: FornitoreProgramma;
 }) {
   const [ricerca, setRicerca] = useState("");
   const [soloSenzaProgramma, setSoloSenzaProgramma] = useState(false);
@@ -630,7 +639,7 @@ export default function ElencoProgrammi({
 
       <ul className="mt-3 space-y-3">
         {filtrate.slice(0, visibili).map((sagra) => (
-          <RigaSagra key={sagra.id} sagra={sagra} />
+          <RigaSagra key={sagra.id} sagra={sagra} fornitorePredefinito={fornitorePredefinito} />
         ))}
       </ul>
 

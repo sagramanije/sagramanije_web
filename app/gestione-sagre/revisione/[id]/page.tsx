@@ -4,13 +4,14 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { sessioneAdminValida } from "../../../../lib/admin-auth";
+import { fornitorePredefinitoProgramma } from "../../../../lib/programma-ai";
 import { getSagraPreProdById } from "../../../../lib/sagre-pre-prod";
 import { Wordmark } from "../../../components/wordmark";
 import EliminaBozzaButton from "./elimina-bozza-button";
 import RevisioneForm from "./revisione-form";
 
 // Le Server Actions della pagina (estrazione del programma: caption,
-// locandina e Gemini) ereditano questo limite. 300 s è il massimo con Fluid
+// locandina e analisi AI) ereditano questo limite. 300 s è il massimo con Fluid
 // Compute (attivo sul progetto); senza, Vercel rifiuterebbe il deploy oltre
 // i 60 s. Le singole fasi hanno timeout propri che restano sotto, così
 // l'utente riceve un messaggio invece di FUNCTION_INVOCATION_TIMEOUT.
@@ -102,7 +103,7 @@ export default async function RevisioneSagraPage({ params }: Props) {
         ) : null}
 
         <section className="mt-7 rounded-3xl bg-surface p-4 shadow-sm sm:mt-7 sm:p-8">
-          <RevisioneForm bozza={bozza} />
+          <RevisioneForm bozza={bozza} fornitorePredefinito={fornitorePredefinitoProgramma()} />
         </section>
       </div>
     </main>

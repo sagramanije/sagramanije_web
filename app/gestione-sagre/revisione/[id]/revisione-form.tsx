@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { SagraPreProd } from "../../../../lib/sagre-pre-prod";
 import type { DestinazioneLocandina } from "../../../../lib/locandina-storage";
+import type { FornitoreProgramma } from "../../../../lib/programma-ai";
 import SubmitButton from "../../submit-button";
 import {
   convalidaSagra,
@@ -26,7 +27,10 @@ const LABEL = "text-sm font-bold";
 const CATEGORIE = ["sagra", "Evento", "Mercatini", "Altro"];
 const PROVINCE = ["AQ", "CH", "PE", "TE"];
 
-export default function RevisioneForm({ bozza }: { bozza: SagraPreProd }) {
+export default function RevisioneForm({ bozza, fornitorePredefinito }: {
+  bozza: SagraPreProd;
+  fornitorePredefinito: FornitoreProgramma;
+}) {
   const [stato, azione] = useActionState(convalidaSagra, STATO_INIZIALE);
 
   const [nomeSagra, setNomeSagra] = useState(bozza.nome_sagra);
@@ -441,6 +445,7 @@ export default function RevisioneForm({ bozza }: { bozza: SagraPreProd }) {
       </fieldset>
 
       <ProgrammaBozza
+        fornitorePredefinito={fornitorePredefinito}
         nomeSagra={nomeSagra}
         locandinaUrl={locandinaUrl}
         urlPost={linkSocial}

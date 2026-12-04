@@ -9,6 +9,7 @@ import {
 import {
   estraiProgramma,
   scaricaLocandinaDaUrl,
+  type FornitoreProgramma,
   type ProgrammaEstratto,
 } from "./programma-ai";
 import { ErroreValidazione } from "./validazione-sagra";
@@ -63,6 +64,18 @@ function dataValida(valore: string | null): string | null {
   return valore && /^\d{4}-\d{2}-\d{2}$/.test(valore) ? valore : null;
 }
 
+function verificaFornitore(fornitore: FornitoreProgramma) {
+  if (fornitore !== "gemini" && fornitore !== "luna") {
+    throw new ErroreValidazione("Scegli Gemini o Luna per analizzare il programma.");
+  }
+  if (fornitore === "luna" && !process.env.OPENAI_API_KEY?.trim()) {
+    throw new ErroreValidazione("Configura OPENAI_API_KEY sul server per usare Luna.");
+  }
+  if (fornitore === "gemini" && !process.env.GEMINI_API_KEY?.trim()) {
+    throw new ErroreValidazione("Configura GEMINI_API_KEY sul server per usare Gemini.");
+  }
+}
+
 /**
  * Scarica la locandina, il testo del post e le foto disponibili, poi chiede
  * all'AI di incrociare le fonti. Se una fonte manca, lo indica negli avvisi.
@@ -72,12 +85,15 @@ export async function estraiProgrammaDaFonti({
   urlPost,
   dataInizio,
   dataFine,
+  fornitore,
 }: {
   urlLocandina: string | null;
   urlPost: string | null;
   dataInizio: string | null;
   dataFine: string | null;
+  fornitore: FornitoreProgramma;
 }): Promise<RisultatoProgrammaFonti> {
+  verificaFornitore(fornitore);
   const linkLocandina = urlLocandina?.trim() ?? "";
   const linkPost = urlPost?.trim() ?? "";
   if (!linkLocandina && !linkPost) {
@@ -169,6 +185,7 @@ export async function estraiProgrammaDaFonti({
     immaginiPost,
     dataInizio: dataValida(dataInizio),
     dataFine: dataValida(dataFine),
+    fornitore,
   });
   console.info(
     `[programma-fonti] Estrazione ${risultato.esito} in ${secondiDa(inizio)} complessivi${
@@ -198,12 +215,14 @@ export async function estraiProgrammaDaFonti({
 
 export async function estraiProgrammaDaModulo(
   fonti: FormData,
-  { nomeSagra, dataInizio, dataFine }: {
+  { nomeSagra, dataInizio, dataFine, fornitore }: {
     nomeSagra: string;
     dataInizio: string | null;
     dataFine: string | null;
+    fornitore: FornitoreProgramma;
   },
 ): Promise<RisultatoProgrammaFonti> {
+  verificaFornitore(fornitore);
   if (!(fonti instanceof FormData)) {
     throw new ErroreValidazione("Le fonti caricate non sono valide.");
   }
@@ -249,6 +268,7 @@ export async function estraiProgrammaDaModulo(
     dataInizio: dataValida(dataInizio),
     dataFine: dataValida(dataFine),
     sagraDaModulo: nomeSagra,
+    fornitore,
   });
   if (risultato.esito === "errore") return risultato;
   return {

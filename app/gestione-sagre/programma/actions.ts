@@ -4,6 +4,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { revalidatePath } from "next/cache";
 import { sessioneAdminValida } from "../../../lib/admin-auth";
 import { conConnessioneDb } from "../../../lib/db";
+import type { FornitoreProgramma } from "../../../lib/programma-ai";
 import { estraiProgrammaDaFonti, estraiProgrammaDaModulo } from "../../../lib/programma-fonti";
 import {
   classificaVoci,
@@ -131,6 +132,7 @@ export type EstrazioneSagra =
 export async function estraiProgrammaSagra(
   idSagra: number,
   fonti?: FormData,
+  fornitore: FornitoreProgramma = "gemini",
 ): Promise<EstrazioneSagra> {
   if (!(await sessioneAdminValida())) {
     return { esito: "errore", messaggio: SESSIONE_SCADUTA };
@@ -165,12 +167,14 @@ export async function estraiProgrammaSagra(
           nomeSagra: sagra.nome_sagra,
           dataInizio: sagra.data_inizio,
           dataFine: sagra.data_fine,
+          fornitore,
         })
       : await estraiProgrammaDaFonti({
           urlLocandina: locandinaOriginale(sagra),
           urlPost: sagra.link_pagina_ufficiale,
           dataInizio: sagra.data_inizio,
           dataFine: sagra.data_fine,
+          fornitore,
         });
     if (estrazione.esito === "errore") return estrazione;
 

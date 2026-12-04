@@ -10,6 +10,7 @@ import {
   eliminaLocandinaDaMinio,
   type DestinazioneLocandina,
 } from "../../../lib/locandina-storage";
+import type { FornitoreProgramma } from "../../../lib/programma-ai";
 import {
   estraiProgrammaDaFonti,
   estraiProgrammaDaModulo,
@@ -321,6 +322,7 @@ export async function estraiProgrammaBozza({
   dataFine,
   nomeSagra,
   fonti,
+  fornitore = "gemini",
 }: {
   urlLocandina: string;
   urlPost: string;
@@ -328,6 +330,7 @@ export async function estraiProgrammaBozza({
   dataFine: string | null;
   nomeSagra: string;
   fonti?: FormData;
+  fornitore?: FornitoreProgramma;
 }): Promise<RisultatoProgrammaBozza> {
   if (!(await sessioneAdminValida())) {
     return {
@@ -339,9 +342,9 @@ export async function estraiProgrammaBozza({
   try {
     if (fonti !== undefined) {
       const nome = typeof nomeSagra === "string" ? nomeSagra.trim().slice(0, 255) : "";
-      return await estraiProgrammaDaModulo(fonti, { nomeSagra: nome, dataInizio, dataFine });
+      return await estraiProgrammaDaModulo(fonti, { nomeSagra: nome, dataInizio, dataFine, fornitore });
     }
-    return await estraiProgrammaDaFonti({ urlLocandina, urlPost, dataInizio, dataFine });
+    return await estraiProgrammaDaFonti({ urlLocandina, urlPost, dataInizio, dataFine, fornitore });
   } catch (errore) {
     if (errore instanceof ErroreValidazione) {
       return { esito: "errore", messaggio: errore.message };

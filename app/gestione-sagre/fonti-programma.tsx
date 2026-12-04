@@ -6,6 +6,7 @@ import {
   MAX_IMMAGINI_PROGRAMMA,
   MAX_TESTO_PROGRAMMA,
 } from "../../lib/programma-allegati";
+import type { FornitoreProgramma } from "../../lib/programma-ai";
 
 export type FontiInserite = { immagini: File[]; testo: string };
 export const FONTI_PROGRAMMA_VUOTE: FontiInserite = { immagini: [], testo: "" };
@@ -60,13 +61,17 @@ export async function preparaFontiProgramma({ immagini, testo }: FontiInserite):
 
 export default function FontiProgramma({
   fonti,
+  fornitore,
   onChange,
+  onFornitore,
   onAnalizza,
   occupato,
   etichetta = "Analizza il programma",
 }: {
   fonti: FontiInserite;
+  fornitore: FornitoreProgramma;
   onChange: (fonti: FontiInserite) => void;
+  onFornitore: (fornitore: FornitoreProgramma) => void;
   onAnalizza: () => void;
   occupato: boolean;
   etichetta?: string;
@@ -92,6 +97,18 @@ export default function FontiProgramma({
   return (
     <fieldset disabled={occupato} className="min-w-0 space-y-3 rounded-xl border border-beige bg-white p-3 sm:p-4">
       <legend className="px-1 font-title text-lg">Fonti del programma</legend>
+      <div>
+        <label htmlFor={`${id}-fornitore`} className="block text-sm font-bold">Servizio di analisi</label>
+        <select
+          id={`${id}-fornitore`}
+          value={fornitore}
+          onChange={(evento) => onFornitore(evento.target.value === "luna" ? "luna" : "gemini")}
+          className="mt-1 min-h-10 rounded-lg border border-beige bg-white px-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
+        >
+          <option value="gemini">Gemini</option>
+          <option value="luna">Luna (OpenAI)</option>
+        </select>
+      </div>
       <div>
         <p id={`${id}-conteggio`} className="text-sm font-bold">
           Immagini ({immagini.length}/{MAX_IMMAGINI_PROGRAMMA})
