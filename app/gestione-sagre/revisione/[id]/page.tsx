@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { sessioneAdminValida } from "../../../../lib/admin-auth";
 import { fornitorePredefinitoProgramma } from "../../../../lib/programma-ai";
-import { leggiContattoProposta } from "../../../../lib/proposte-organizzatori";
+import { leggiContattoProposta, leggiProgrammaProposta } from "../../../../lib/proposte-organizzatori";
 import { getSagraPreProdById } from "../../../../lib/sagre-pre-prod";
 import { Wordmark } from "../../../components/wordmark";
 import EliminaBozzaButton from "./elimina-bozza-button";
@@ -45,6 +45,7 @@ export default async function RevisioneSagraPage({ params }: Props) {
   const bozza = await getSagraPreProdById(idNumerico);
   if (!bozza) notFound();
   const proposta = await leggiContattoProposta(idNumerico);
+  const programmaProposto = proposta ? await leggiProgrammaProposta(idNumerico) : [];
 
   return (
     <main className="min-h-svh px-4 py-6 sm:px-6 sm:py-10">
@@ -121,7 +122,8 @@ export default async function RevisioneSagraPage({ params }: Props) {
 
         <section className="mt-7 rounded-3xl bg-surface p-4 shadow-sm sm:mt-7 sm:p-8">
           <RevisioneForm bozza={bozza} fornitorePredefinito={fornitorePredefinitoProgramma()}
-            propostaOrganizzatore={Boolean(proposta)} haLocandinaProposta={Boolean(proposta?.ha_locandina)} />
+            propostaOrganizzatore={Boolean(proposta)} haLocandinaProposta={Boolean(proposta?.ha_locandina)}
+            programmaProposto={programmaProposto} />
         </section>
       </div>
     </main>

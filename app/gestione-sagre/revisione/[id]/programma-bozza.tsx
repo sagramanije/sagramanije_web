@@ -11,6 +11,7 @@ import {
 import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import type { FornitoreProgramma, VoceEstratta } from "../../../../lib/programma-ai";
+import type { VoceProgramma } from "../../../../lib/programma-voci";
 import FontiProgramma, {
   ErrorePreparazioneFonti,
   FONTI_PROGRAMMA_VUOTE,
@@ -33,6 +34,7 @@ type Estrazione = Extract<RisultatoProgrammaBozza, { esito: "successo" }>;
 
 export default function ProgrammaBozza({
   fornitorePredefinito,
+  programmaProposto,
   nomeSagra,
   locandinaUrl,
   urlPost,
@@ -42,6 +44,7 @@ export default function ProgrammaBozza({
   onAnalisi,
 }: {
   fornitorePredefinito: FornitoreProgramma;
+  programmaProposto: VoceProgramma[];
   nomeSagra: string;
   locandinaUrl: string;
   urlPost: string;
@@ -50,12 +53,14 @@ export default function ProgrammaBozza({
   analizzando: boolean;
   onAnalisi: (inCorso: boolean) => void;
 }) {
-  const [righe, setRighe] = useState<RigaProgramma[]>([]);
+  const [righe, setRighe] = useState<RigaProgramma[]>(() =>
+    programmaProposto.map((voce, indice) => ({ ...voce, chiave: indice + 1 })),
+  );
   const [errore, setErrore] = useState<string | null>(null);
   const [estrazione, setEstrazione] = useState<Estrazione | null>(null);
   const [fontiManuali, setFontiManuali] = useState(FONTI_PROGRAMMA_VUOTE);
   const [fornitore, setFornitore] = useState(fornitorePredefinito);
-  const ultimaChiave = useRef(0);
+  const ultimaChiave = useRef(programmaProposto.length);
   const { pending } = useFormStatus();
 
   const minimo = dataInizio || undefined;
@@ -131,6 +136,12 @@ export default function ProgrammaBozza({
           ? "Puoi convalidare la sagra anche senza programma."
           : `${righe.length} attività da salvare alla convalida.`}
       </p>
+
+      {programmaProposto.length > 0 && (
+        <p className="rounded-2xl bg-beige/60 p-3 text-sm text-ink">
+          L’organizzatore ha inviato il programma. Controlla le attività prima di pubblicarle.
+        </p>
+      )}
 
       <FontiProgramma
         fonti={fontiManuali}

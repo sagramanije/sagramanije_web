@@ -5,8 +5,10 @@ import sharp from "sharp";
 import { codiceMysql, conConnessioneDb, db } from "./db";
 import { accodaEmailOrganizzatori, emailEsitoProposta, emailNuovaProposta } from "./email-organizzatori";
 import {
-  CATEGORIE_ORGANIZZATORI, MAX_LOCANDINA_ORGANIZZATORI, posizioneInAbruzzo,
+  CATEGORIE_ORGANIZZATORI, MAX_ATTIVITA_ORGANIZZATORI, MAX_DESCRIZIONE_ATTIVITA_ORGANIZZATORI,
+  MAX_LOCANDINA_ORGANIZZATORI, PREFISSO_PROGRAMMA_ORGANIZZATORI, posizioneInAbruzzo,
 } from "./organizzatori";
+import { leggiVociProgramma, verificaPeriodoVoci, type VoceProgramma } from "./programma-voci";
 import { ErroreProposta, improntaOrganizzatori, limitaOrganizzatori } from "./sicurezza-organizzatori";
 import { coordinata, dataIso, ErroreValidazione, ora, url } from "./validazione-sagra";
 
@@ -66,6 +68,13 @@ export function leggiProposta(dati: FormData) {
   const grezza = dati.get("descrizione");
   const descrizione = typeof grezza === "string" ? grezza.trim() : "";
   if (descrizione.length > 5_000) throw new ErroreProposta(400, "La descrizione può contenere fino a 5.000 caratteri.");
+  const programma = leggiVociProgramma(dati, {
+    prefisso: PREFISSO_PROGRAMMA_ORGANIZZATORI,
+    minimo: 0,
+    massimo: MAX_ATTIVITA_ORGANIZZATORI,
+    maxDescrizione: MAX_DESCRIZIONE_ATTIVITA_ORGANIZZATORI,
+  });
+  verificaPeriodoVoci(programma, inizio, fine);
 
   const impronta = improntaOrganizzatori(JSON.stringify([
     "evento", email.toLowerCase(), nome.normalize("NFKC").toLowerCase().replace(/\s+/g, " "),
@@ -73,7 +82,7 @@ export function leggiProposta(dati: FormData) {
   ]));
   return {
     id, impronta, nome, organizzatore, email, categoria, comune, provincia, indirizzo,
-    inizio, fine: fine ?? inizio, lat, lon, link, descrizione: descrizione || null, orario: ora(dati),
+    inizio, fine: fine ?? inizio, lat, lon, link, descrizione: descrizione || null, orario: ora(dati), programma,
   };
 }
 
@@ -112,7 +121,7 @@ export async function salvaPropostaOrganizzatori(
   await limitaOrganizzatori("invio-email", proposta.email.toLowerCase(), 5, 86_400);
   const foto = await preparaFoto(file);
   const { id, impronta, nome, organizzatore, email, categoria, comune, provincia,
-    indirizzo, inizio, fine, lat, lon, link, descrizione, orario } = proposta;
+    indirizzo, inizio, fine, lat, lon, link, descrizione, orario, programma } = proposta;
 
   try {
     return await conConnessioneDb(async (connessione) => {
@@ -121,9 +130,9 @@ export async function salvaPropostaOrganizzatori(
         // La chiave univoca precede l'inserimento della bozza, così due invii
         // concorrenti non creano due righe in pre-prod né due avvisi.
         await connessione.execute(
-          `INSERT INTO proposte_organizzatori (id, impronta, organizzatore, email, indirizzo, locandina)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [id, impronta, organizzatore, email, indirizzo, foto],
+          `INSERT INTO proposte_organizzatori (id, impronta, organizzatore, email, indirizzo, locandina, programma)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [id, impronta, organizzatore, email, indirizzo, foto, programma.length ? JSON.stringify(programma) : null],
         );
         const [bozza] = await connessione.execute<ResultSetHeader>(
           `INSERT INTO sagre_pre_prod (nome_sagra, data_inizio, data_fine, citta, provincia,
@@ -188,6 +197,14 @@ export async function leggiLocandinaProposta(
   return riga?.locandina ?? null;
 }
 
+export async function leggiProgrammaProposta(preProdId: number): Promise<VoceProgramma[]> {
+  const [[riga]] = await db().execute<(RowDataPacket & { programma: VoceProgramma[] | null })[]>(
+    "SELECT programma FROM proposte_organizzatori WHERE pre_prod_id = ? AND email IS NOT NULL AND email <> ''",
+    [preProdId],
+  );
+  return Array.isArray(riga?.programma) ? riga.programma : [];
+}
+
 export async function registraEsitoProposta(
   connessione: PoolConnection,
   proposta: ContattoProposta,
@@ -201,7 +218,7 @@ export async function registraEsitoProposta(
   await connessione.execute(
     `UPDATE proposte_organizzatori
      SET pre_prod_id = NULL, organizzatore = NULL, email = NULL, indirizzo = NULL,
-         locandina = NULL, decisa_il = UTC_TIMESTAMP()
+         locandina = NULL, programma = NULL, decisa_il = UTC_TIMESTAMP()
      WHERE id = ?`,
     [proposta.id],
   );
@@ -213,6 +230,7 @@ export function erroreCampiProposta(errore: unknown): unknown {
     const messaggio = errore.message
       .replace("data_inizio", "Data di inizio")
       .replace("data_fine", "Data di fine")
+      .replace("della sagra", "dell’evento")
       .replace("link_pagina_ufficiale", "Link alla pagina ufficiale");
     return new ErroreProposta(400, messaggio);
   }

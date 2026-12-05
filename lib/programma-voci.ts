@@ -65,17 +65,22 @@ function orario(formData: FormData, nome: string): string | null {
  */
 export function leggiVociProgramma(
   formData: FormData,
-  { prefisso = "", minimo = 1 }: { prefisso?: string; minimo?: number } = {},
+  {
+    prefisso = "",
+    minimo = 1,
+    massimo = MASSIMO_ATTIVITA,
+    maxDescrizione = 20_000,
+  }: { prefisso?: string; minimo?: number; massimo?: number; maxDescrizione?: number } = {},
 ): VoceProgramma[] {
   const grezzo = formData.get(`${prefisso}totale_attivita`);
   const totale = grezzo === null || grezzo === "" ? 0 : Number(grezzo);
   if (
     !Number.isInteger(totale) ||
     totale < minimo ||
-    totale > MASSIMO_ATTIVITA
+    totale > massimo
   ) {
     throw new ErroreValidazione(
-      `Il programma deve contenere da ${minimo} a ${MASSIMO_ATTIVITA} attività.`,
+      `Il programma deve contenere da ${minimo} a ${massimo} attività.`,
     );
   }
 
@@ -84,7 +89,7 @@ export function leggiVociProgramma(
     oraInizio: orario(formData, `${prefisso}ora_inizio_${indice}`),
     oraFine: orario(formData, `${prefisso}ora_fine_${indice}`),
     titolo: testo(formData, `${prefisso}titolo_${indice}`, 255, true)!,
-    descrizione: testo(formData, `${prefisso}descrizione_${indice}`, 20_000),
+    descrizione: testo(formData, `${prefisso}descrizione_${indice}`, maxDescrizione),
   }));
 }
 

@@ -1,0 +1,57 @@
+.modulo {
+  --passo-spostamento: 10px;
+}
+
+.modulo[data-direzione="indietro"] {
+  --passo-spostamento: -10px;
+}
+
+.passo:not([hidden]) {
+  animation: entra-passo 220ms ease-out both;
+}
+
+.barra {
+  transform-origin: left center;
+  transition: transform 260ms ease-out;
+}
+
+.attivita,
+.dialogo[open],
+.ringraziamento {
+  animation: compare 200ms ease-out both;
+}
+
+@keyframes entra-passo {
+  from {
+    opacity: 0;
+    transform: translateX(var(--passo-spostamento));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes compare {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .passo:not([hidden]),
+  .attivita,
+  .dialogo[open],
+  .ringraziamento {
+    animation: none;
+  }
+
+  .barra {
+    transition: none;
+  }
+}

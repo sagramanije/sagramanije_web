@@ -11,6 +11,7 @@ import {
 import type { SagraPreProd } from "../../../../lib/sagre-pre-prod";
 import type { DestinazioneLocandina } from "../../../../lib/locandina-storage";
 import type { FornitoreProgramma } from "../../../../lib/programma-ai";
+import type { VoceProgramma } from "../../../../lib/programma-voci";
 import SubmitButton from "../../submit-button";
 import {
   convalidaSagra,
@@ -27,11 +28,12 @@ const LABEL = "text-sm font-bold";
 const CATEGORIE = ["sagra", "Evento", "Mercatini", "Altro"];
 const PROVINCE = ["AQ", "CH", "PE", "TE"];
 
-export default function RevisioneForm({ bozza, fornitorePredefinito, propostaOrganizzatore, haLocandinaProposta }: {
+export default function RevisioneForm({ bozza, fornitorePredefinito, propostaOrganizzatore, haLocandinaProposta, programmaProposto }: {
   bozza: SagraPreProd;
   fornitorePredefinito: FornitoreProgramma;
   propostaOrganizzatore: boolean;
   haLocandinaProposta: boolean;
+  programmaProposto: VoceProgramma[];
 }) {
   const [stato, azione] = useActionState(convalidaSagra, STATO_INIZIALE);
 
@@ -461,6 +463,7 @@ export default function RevisioneForm({ bozza, fornitorePredefinito, propostaOrg
 
       <ProgrammaBozza
         fornitorePredefinito={fornitorePredefinito}
+        programmaProposto={programmaProposto}
         nomeSagra={nomeSagra}
         locandinaUrl={locandinaUrl}
         urlPost={linkSocial}

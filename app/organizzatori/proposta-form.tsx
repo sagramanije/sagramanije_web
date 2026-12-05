@@ -2,12 +2,15 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   CATEGORIE_ORGANIZZATORI, MAX_LOCANDINA_ORGANIZZATORI,
   type PosizioneEvento, type RisultatoIndirizzo,
 } from "../../lib/organizzatori";
+import Campo, { CAMPO_PROPOSTA as CAMPO } from "./campo-proposta";
+import ProgrammaProposta from "./programma-proposta";
+import styles from "./proposta-form.module.css";
 import VerificaAntispam from "./verifica-antispam";
 
 const MappaLuogo = dynamic(() => import("./mappa-luogo"), {
@@ -15,29 +18,19 @@ const MappaLuogo = dynamic(() => import("./mappa-luogo"), {
   loading: () => <p role="status" className="text-sm text-muted">Caricamento della mappa…</p>,
 });
 
-const PASSAGGI = ["Evento", "Luogo", "Contatti e riepilogo"];
-const CAMPO = "mt-1.5 min-h-12 w-full rounded-xl border border-beige bg-white px-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-primary";
-const AVANTI = "inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 font-bold text-white hover:bg-primary-ink disabled:opacity-65";
-const INDIETRO = "inline-flex min-h-12 items-center gap-2 rounded-full px-3 font-bold text-ink hover:bg-beige/50";
+const PASSAGGI = ["Evento", "Luogo", "Programma", "Contatti"];
+const PASSAGGIO_PROGRAMMA = 2;
+const PASSAGGIO_INVIO = PASSAGGI.length - 1;
+const CLASSE_PASSO = `${styles.passo} min-w-0 space-y-5`;
+const AVANTI = "inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 font-bold text-white transition-colors hover:bg-primary-ink disabled:opacity-65 motion-reduce:transition-none";
+const INDIETRO = "inline-flex min-h-12 items-center gap-2 rounded-full px-3 font-bold text-ink transition-colors hover:bg-beige/50 motion-reduce:transition-none";
 
 type Provincia = { sigla: string; nome: string };
 type Opzioni = { chiaveTurnstile: string; chiaveMappa: string; ricercaDisponibile: boolean; province: Provincia[] };
 
-function Campo({
-  etichetta, aiuto, ...input
-}: InputHTMLAttributes<HTMLInputElement> & { etichetta: string; aiuto?: string }) {
-  const id = useId();
-  return (
-    <div>
-      <label className="text-sm font-bold" htmlFor={id}>{etichetta}</label>
-      <input {...input} id={id} className={CAMPO} aria-describedby={aiuto ? `${id}-aiuto` : undefined} />
-      {aiuto && <p id={`${id}-aiuto`} className="mt-1.5 text-sm text-muted">{aiuto}</p>}
-    </div>
-  );
-}
-
 function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ricomincia }: Opzioni & { ricomincia: () => void }) {
   const [passaggio, setPassaggio] = useState(0);
+  const [direzione, setDirezione] = useState<"avanti" | "indietro">("avanti");
   const [nome, setNome] = useState("");
   const [categoria, setCategoria] = useState("");
   const [inizio, setInizio] = useState("");
@@ -45,6 +38,7 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
   const [comune, setComune] = useState("");
   const [provincia, setProvincia] = useState("");
   const [indirizzo, setIndirizzo] = useState("");
+  const [attivita, setAttivita] = useState<number[]>([]);
   const [posizione, setPosizione] = useState<PosizioneEvento | null>(null);
   const [inquadratura, setInquadratura] = useState<PosizioneEvento | null>(null);
   const [mostraMappa, setMostraMappa] = useState(false);
@@ -73,6 +67,7 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
   function vaiA(destinazione: number) {
     setErrore("");
     setToken("");
+    setDirezione(destinazione < passaggio ? "indietro" : "avanti");
     setPassaggio(destinazione);
     requestAnimationFrame(() => titolo.current?.focus());
   }
@@ -145,11 +140,13 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
     if (stato !== "form" || invioInCorso.current) return;
     setErrore("");
     if (!campiValidi(passaggio)) return;
-    if (passaggio < PASSAGGI.length - 1) {
+    if (passaggio < PASSAGGIO_INVIO) {
       vaiA(passaggio + 1);
       return;
     }
-    for (const indice of [0, 1]) if (!campiValidi(indice)) return;
+    for (let indice = 0; indice < PASSAGGIO_INVIO; indice++) {
+      if (!campiValidi(indice)) return;
+    }
     if (!token) {
       setErrore("Attendi che la verifica di sicurezza sia completata.");
       return;
@@ -204,21 +201,32 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
           <button type="button" onClick={ricomincia} className={AVANTI}>Proponi un altro evento</button>
         </div>
       ) : (
-        <form ref={form} onSubmit={invia} noValidate className="space-y-6 rounded-3xl border border-beige bg-surface p-5 shadow-sm sm:p-8">
-          <ol aria-label="Passaggi del modulo" className="grid grid-cols-3 gap-2 text-xs font-bold sm:text-sm">
-            {PASSAGGI.map((titoloPassaggio, indice) => (
-              <li key={titoloPassaggio} aria-current={indice === passaggio ? "step" : undefined}
-                className={`border-t-4 pt-2 ${indice === passaggio ? "border-primary text-primary-ink" : "border-beige text-muted"}`}>
-                {titoloPassaggio}
-              </li>
-            ))}
-          </ol>
-          <h2 ref={titolo} tabIndex={-1} className="font-title text-2xl">{PASSAGGI[passaggio]}</h2>
+        <form ref={form} onSubmit={invia} noValidate data-direzione={direzione}
+          className={`${styles.modulo} space-y-6 rounded-3xl border border-beige bg-surface p-5 shadow-sm sm:p-8`}>
+          <div className="space-y-3">
+            <ol aria-label="Passaggi del modulo" className="grid grid-cols-4 gap-1 text-xs font-bold sm:gap-2 sm:text-sm">
+              {PASSAGGI.map((titoloPassaggio, indice) => (
+                <li key={titoloPassaggio} aria-current={indice === passaggio ? "step" : undefined}
+                  className={`flex items-center justify-center gap-1 text-center ${indice === passaggio ? "text-primary-ink" : "text-muted"}`}>
+                  {indice < passaggio && <Check size={13} className="hidden shrink-0 text-primary-ink sm:block" aria-hidden />}
+                  {titoloPassaggio}
+                </li>
+              ))}
+            </ol>
+            <div className="h-1 overflow-hidden rounded-full bg-beige/70" aria-hidden>
+              <div className={`${styles.barra} h-full w-full rounded-full bg-primary`}
+                style={{ transform: `scaleX(${(passaggio + 1) / PASSAGGI.length})` }} />
+            </div>
+          </div>
+          <h2 ref={titolo} tabIndex={-1} className="scroll-mt-32 font-title text-2xl">
+            {passaggio === PASSAGGIO_INVIO ? "Contatti e riepilogo" : PASSAGGI[passaggio]}
+            {passaggio === PASSAGGIO_PROGRAMMA && <span className="ml-2 text-base font-normal text-muted">(facoltativo)</span>}
+          </h2>
           <div className="absolute h-px w-px overflow-hidden" aria-hidden="true">
             <label>Sito dell’organizzazione<input name="sito_contatto" type="text" tabIndex={-1} autoComplete="off" /></label>
           </div>
 
-          <fieldset ref={(nodo) => { campi.current[0] = nodo; }} hidden={passaggio !== 0} className="min-w-0 space-y-5">
+          <fieldset ref={(nodo) => { campi.current[0] = nodo; }} hidden={passaggio !== 0} className={CLASSE_PASSO}>
             <legend className="sr-only">Informazioni sull’evento</legend>
             <Campo etichetta="Nome dell’evento" name="nome_sagra" required maxLength={255}
               placeholder="Es. Sagra della castagna" value={nome} onChange={(e) => setNome(e.target.value)} />
@@ -239,7 +247,7 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
             <label className="block text-sm font-bold">
               Descrizione (facoltativa)
               <textarea name="descrizione" rows={4} maxLength={5000} className={CAMPO}
-                placeholder="Cosa troveranno i visitatori? Puoi aggiungere le informazioni principali sul programma." />
+                placeholder="Racconta cosa rende speciale l’evento e cosa troveranno i visitatori." />
             </label>
             <Campo etichetta="Link ufficiale (facoltativo)" name="link_pagina_ufficiale" type="url" maxLength={500}
               aiuto="Puoi indicare il sito o il post social con i dettagli dell’evento." placeholder="https://…" />
@@ -253,7 +261,7 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
               }} />
           </fieldset>
 
-          <fieldset ref={(nodo) => { campi.current[1] = nodo; }} hidden={passaggio !== 1} className="min-w-0 space-y-5">
+          <fieldset ref={(nodo) => { campi.current[1] = nodo; }} hidden={passaggio !== 1} className={CLASSE_PASSO}>
             <legend className="sr-only">Dove si svolge l’evento</legend>
             <div className="grid gap-4 sm:grid-cols-2">
               <Campo etichetta="Comune" name="citta" required maxLength={100}
@@ -308,7 +316,14 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
             ) : <p className="text-sm text-muted">Puoi indicare il luogo con l’indirizzo scritto.</p>}
           </fieldset>
 
-          <fieldset ref={(nodo) => { campi.current[2] = nodo; }} hidden={passaggio !== 2} className="min-w-0 space-y-5">
+          <fieldset ref={(nodo) => { campi.current[PASSAGGIO_PROGRAMMA] = nodo; }}
+            hidden={passaggio !== PASSAGGIO_PROGRAMMA} className={CLASSE_PASSO}>
+            <legend className="sr-only">Programma dell’evento</legend>
+            <ProgrammaProposta righe={attivita} onChange={setAttivita} inizio={inizio} fine={fine} />
+          </fieldset>
+
+          <fieldset ref={(nodo) => { campi.current[PASSAGGIO_INVIO] = nodo; }}
+            hidden={passaggio !== PASSAGGIO_INVIO} className={CLASSE_PASSO}>
             <legend className="sr-only">Contatti e riepilogo</legend>
             <Campo etichetta="Nome dell’organizzazione" name="organizzatore" required maxLength={150}
               autoComplete="organization" placeholder="Es. Pro Loco di …" />
@@ -318,12 +333,13 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
               <p className="font-bold">{nome} · {categoria}</p>
               <p className="mt-1 text-muted">{comune} ({provincia}) · {indirizzo}</p>
               <p className="mt-1 text-muted">{[inizio, fine].filter(Boolean).map((data) => data.split("-").reverse().join("/")).join(" – ")}</p>
+              {attivita.length > 0 && <p className="mt-1 text-muted">{attivita.length} attività in programma</p>}
             </div>
             <p className="text-sm text-muted">
               I dati servono per esaminare la proposta e contattarti.{" "}
               <Link href="/privacy#dati" className="font-bold text-primary-ink underline underline-offset-4" target="_blank" rel="noopener">Informativa privacy</Link>
             </p>
-            {passaggio === 2 && <VerificaAntispam key={tentativo} chiave={chiaveTurnstile} aggiornaToken={setToken} />}
+            {passaggio === PASSAGGIO_INVIO && <VerificaAntispam key={tentativo} chiave={chiaveTurnstile} aggiornaToken={setToken} />}
           </fieldset>
 
           {errore && <p role="alert" data-errore tabIndex={-1} className="rounded-xl bg-primary/10 p-3 text-sm font-semibold text-primary-ink">{errore}</p>}
@@ -334,7 +350,10 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
               </button>}
             </div>
             <button type="submit" className={AVANTI} disabled={stato === "invio" || (passaggio === 1 && cercando)}>
-              {passaggio === 2 ? "Invia la proposta" : "Continua"} <ArrowRight size={17} aria-hidden />
+              {passaggio === PASSAGGIO_INVIO
+                ? "Invia la proposta"
+                : passaggio === PASSAGGIO_PROGRAMMA && attivita.length === 0 ? "Continua senza programma" : "Continua"}
+              <ArrowRight size={17} aria-hidden />
             </button>
           </div>
         </form>
@@ -342,14 +361,14 @@ function Modulo({ chiaveTurnstile, chiaveMappa, ricercaDisponibile, province, ri
 
       <dialog ref={dialogo} aria-labelledby="titolo-invio-proposta"
         onCancel={(evento) => { if (stato === "invio") evento.preventDefault(); }}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl border border-beige bg-surface p-6 text-ink shadow-xl backdrop:bg-ink/60 sm:p-8">
+        className={`${styles.dialogo} m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl border border-beige bg-surface p-6 text-ink shadow-xl backdrop:bg-ink/60 sm:p-8`}>
         {stato === "successo" ? (
-          <>
+          <div className={styles.ringraziamento}>
             <CheckCircle2 size={34} aria-hidden className="mb-4 text-primary-ink" />
             <h2 id="titolo-invio-proposta" className="font-title text-2xl">Grazie, abbiamo ricevuto la tua proposta</h2>
             <p className="mt-3 text-muted">La redazione la verificherà e ti scriverà all’indirizzo che hai indicato.</p>
             <button type="button" className={`${AVANTI} mt-5`} onClick={() => dialogo.current?.close()}>Chiudi</button>
-          </>
+          </div>
         ) : (
           <>
             <h2 id="titolo-invio-proposta" className="font-title text-2xl">Invio della proposta in corso</h2>

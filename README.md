@@ -37,7 +37,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Proposte degli organizzatori
 
-1. Applica la migrazione additiva del modulo, conservata separatamente, al database MySQL prima di attivare il form. La migrazione crea tre tabelle dedicate. Verifica che `sagre_pre_prod`, `sagre` e `attivita` usino un motore transazionale.
+1. Applica le migrazioni additive del modulo, conservate separatamente, al database MySQL prima di attivare il form. Le migrazioni creano le tabelle dedicate e consentono di conservare il programma con la proposta in revisione. Verifica che `sagre_pre_prod`, `sagre` e `attivita` usino un motore transazionale.
 2. Configura su Vercel le variabili elencate in [`.env.example`](.env.example). Crea un widget Turnstile Managed autorizzato per `sagramanije.it`, una chiave pubblica Geoapify limitata per referrer e una chiave server per la ricerca indirizzi. Verifica su Resend il sottodominio usato per il mittente e controlla che MinIO sia configurato per salvare le locandine approvate. In produzione, aggiungi altre origini alla lista soltanto per ambienti di collaudo autorizzati.
 3. In Vercel Firewall crea una regola Rate Limit per POST con percorso che inizia per `/api/organizzatori/`. Imposta 30 richieste per IP in 60 secondi e risposta 429. I limiti applicativi restano attivi anche fuori da Vercel.
 4. Su GitHub Actions imposta il secret `EMAIL_ORGANIZZATORI_CRON_SECRET` con lo stesso valore di Vercel e la variabile `EMAIL_ORGANIZZATORI_CRON_ATTIVO=true`. Esegui una volta il workflow manualmente per controllare che raggiunga il sito. Il workflow ritenta gli invii ogni 15 minuti.
