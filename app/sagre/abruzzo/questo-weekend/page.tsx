@@ -114,7 +114,6 @@ export default async function QuestoWeekendPage() {
 
         <section className="mt-14 rounded-3xl bg-surface p-8">
           <h2 className="font-title text-2xl">Non solo questo weekend</h2>
-          <Link href="/fornacella" className="mt-3 inline-block font-bold text-primary-ink underline">Gioca a La Fornacella</Link>
           <p className="mt-2 max-w-xl text-muted">
             Guarda{" "}
             <Link

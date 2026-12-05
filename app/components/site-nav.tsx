@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownToLine, Flame } from "lucide-react";
+import { ArrowDownToLine } from "lucide-react";
 import { ORGANIZZATORI_PATH } from "../../lib/organizzatori";
 import { MERCATINI_PATH } from "../../lib/site";
 import { Wordmark } from "./wordmark";
@@ -17,9 +17,6 @@ export default function SiteNav() {
             Mercatini<span className="hidden lg:inline">di Natale</span>
           </Link>
           <Link href="/#prossime-sagre" className="hidden min-h-11 items-center hover:text-primary-ink lg:inline-flex">Esplora</Link>
-          <Link href="/fornacella" className="flex min-h-11 items-center gap-1 text-primary-ink hover:text-ink">
-            <Flame size={14} aria-hidden /> Gioca
-          </Link>
           <Link
             href={ORGANIZZATORI_PATH}
             className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-primary-ink underline decoration-primary-ink/40 underline-offset-4 hover:decoration-current"

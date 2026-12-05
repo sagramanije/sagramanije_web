@@ -20,6 +20,11 @@ const nextConfig: NextConfig = {
         destination: "https://sagramanije.it/:path*",
         permanent: true,
       },
+      {
+        source: "/fornacella",
+        destination: "/",
+        permanent: false,
+      },
     ];
   },
   experimental: {
