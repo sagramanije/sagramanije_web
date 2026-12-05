@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { ORGANIZZATORI_PATH } from "../../../lib/organizzatori";
 import Link from "next/link";
 import EventCard from "../../components/event-card";
+import InvitoOrganizzatori from "../../components/invito-organizzatori";
 import RouletteSagra from "../../components/roulette-sagra";
 import SiteFooter from "../../components/site-footer";
 import SiteNav from "../../components/site-nav";
@@ -139,6 +139,11 @@ export default async function SagreAbruzzoPage() {
           ))}
         </nav>
 
+        <InvitoOrganizzatori
+          domanda="Organizzi una sagra o una festa di paese?"
+          azione="Proponi il tuo evento gratuitamente"
+        />
+
         {/* Tocc' a 'ndà: La Roulette della Sagra */}
         <div className="mt-12">
           <RouletteSagra
@@ -213,12 +218,6 @@ export default async function SagreAbruzzoPage() {
               Segnalacela
             </a>{" "}
             e la aggiungiamo al calendario e all&apos;app.
-          </p>
-          <p className="mt-3 text-muted">
-            Fai parte di una Pro Loco o organizzi un evento?{" "}
-            <Link href={ORGANIZZATORI_PATH} className="font-bold text-primary-ink hover:underline">
-              Proponi il tuo evento gratuitamente
-            </Link>
           </p>
         </section>
       </main>

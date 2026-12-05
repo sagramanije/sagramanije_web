@@ -5,6 +5,7 @@ import { eConclusa, eMercatino, formatIntervallo, getSagreAbruzzo } from "../../
 import { MERCATINI_PATH, OG_DEFAULTS, SITE_URL } from "../../../lib/site";
 import EventCard from "../../components/event-card";
 import Illustrazione from "../../components/illustrazione";
+import InvitoOrganizzatori from "../../components/invito-organizzatori";
 import SiteFooter from "../../components/site-footer";
 import SiteNav from "../../components/site-nav";
 
@@ -74,6 +75,10 @@ export default async function MercatiniPage() {
             </div>
           )}
         </section>
+        <InvitoOrganizzatori
+          domanda="Organizzi un mercatino di Natale?"
+          azione="Proponi il tuo mercatino gratuitamente"
+        />
         {passati.length > 0 && (
           <section className="mt-12">
             <h2 className="font-title text-2xl">Edizioni passate</h2>
