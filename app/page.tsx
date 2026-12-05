@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ORGANIZZATORI_PATH } from "../lib/organizzatori";
 import { OG_DEFAULTS, SITE_URL } from "../lib/site";
 import Copertina from "./components/copertina";
 import { temaNatalizio } from "../lib/modalita-natale";
@@ -68,6 +70,10 @@ export default async function Home() {
               <h2 className="font-title text-2xl font-bold">Manca una festa?</h2>
               <p className="mt-2 text-muted">Raccogliamo locandine e programmi dai paesi d’Abruzzo. Se hai una data da aggiungere, mandaci la locandina.</p>
               <a href={REPORT_MAILTO} className="mt-4 inline-block font-bold text-primary-ink underline underline-offset-4">Segnala un appuntamento</a>
+              <p className="mt-4 text-muted">
+                Organizzi un evento?{" "}
+                <Link href={ORGANIZZATORI_PATH} className="font-bold text-primary-ink underline underline-offset-4">Proponilo gratuitamente</Link>
+              </p>
             </div>
           </div>
         </section>

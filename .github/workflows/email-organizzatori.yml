@@ -1,0 +1,26 @@
+name: Email proposte organizzatori
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: email-organizzatori
+  cancel-in-progress: false
+
+jobs:
+  invia:
+    runs-on: ubuntu-latest
+    env:
+      EMAIL_ORGANIZZATORI_CRON_SECRET: ${{ secrets.EMAIL_ORGANIZZATORI_CRON_SECRET }}
+    if: vars.EMAIL_ORGANIZZATORI_CRON_ATTIVO == 'true'
+    steps:
+      - name: Elabora la coda
+        run: |
+          test -n "$EMAIL_ORGANIZZATORI_CRON_SECRET"
+          curl --fail --silent --show-error --max-time 145 --request POST \
+            --header "Authorization: Bearer $EMAIL_ORGANIZZATORI_CRON_SECRET" \
+            https://sagramanije.it/api/internal/email-organizzatori

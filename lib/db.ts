@@ -104,3 +104,7 @@ export async function conConnessioneDb<T>(
 export async function verificaConnessioneDb(): Promise<void> {
   await conConnessioneDb((connessione) => connessione.ping());
 }
+
+export function codiceMysql(errore: unknown, codice: string): boolean {
+  return typeof errore === "object" && errore !== null && "code" in errore && errore.code === codice;
+}

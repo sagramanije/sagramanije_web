@@ -34,3 +34,13 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Proposte degli organizzatori
+
+1. Applica la migrazione additiva del modulo, conservata separatamente, al database MySQL prima di attivare il form. La migrazione crea tre tabelle dedicate. Verifica che `sagre_pre_prod`, `sagre` e `attivita` usino un motore transazionale.
+2. Configura su Vercel le variabili elencate in [`.env.example`](.env.example). Crea un widget Turnstile Managed autorizzato per `sagramanije.it`, una chiave pubblica Geoapify limitata per referrer e una chiave server per la ricerca indirizzi. Verifica su Resend il sottodominio usato per il mittente e controlla che MinIO sia configurato per salvare le locandine approvate. In produzione, aggiungi altre origini alla lista soltanto per ambienti di collaudo autorizzati.
+3. In Vercel Firewall crea una regola Rate Limit per POST con percorso che inizia per `/api/organizzatori/`. Imposta 30 richieste per IP in 60 secondi e risposta 429. I limiti applicativi restano attivi anche fuori da Vercel.
+4. Su GitHub Actions imposta il secret `EMAIL_ORGANIZZATORI_CRON_SECRET` con lo stesso valore di Vercel e la variabile `EMAIL_ORGANIZZATORI_CRON_ATTIVO=true`. Esegui una volta il workflow manualmente per controllare che raggiunga il sito. Il workflow ritenta gli invii ogni 15 minuti.
+5. Imposta `ORGANIZZATORI_ATTIVO=true` e ridistribuisci il sito. Collauda un invio e i due esiti su bozze di prova con un indirizzo controllato dal team. Controlla in **Revisione bozze** le email in coda, inviate o da verificare. Per sospendere gli invii pubblici, reimposta l’interruttore a `false` e ridistribuisci. La pagina e il contatto via email restano disponibili.
+
+Quando un’email figura come **da verificare**, controlla su Resend se il messaggio è stato accettato prima di ritentare manualmente. Le righe temporaneamente in coda e quelle da verificare contengono recapiti riservati.

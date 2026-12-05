@@ -144,6 +144,14 @@ export default function PrivacyPage() {
                 campo è obbligatorio.
               </p>
               <p>
+                <strong className="text-ink">Proposte degli organizzatori.</strong>{" "}
+                Nel modulo raccogliamo i dati dell’evento, il luogo indicato, l’eventuale
+                locandina, il nome dell’organizzazione e la sua email. La redazione
+                usa il recapito per chiedere chiarimenti e comunicare l’esito.
+                Il recapito resta riservato. Dopo l’approvazione pubblichiamo la
+                scheda dell’evento e, se selezionata dalla redazione, la locandina.
+              </p>
+              <p>
                 <strong className="text-ink">
                   Dati salvati sul tuo dispositivo.
                 </strong>{" "}
@@ -188,6 +196,14 @@ export default function PrivacyPage() {
                       <td className="py-3 pr-4">
                         Valutare la segnalazione e risponderti
                       </td>
+                      <td className="py-3">
+                        Legittimo interesse a gestire le richieste che ci invii
+                        (art. 6.1.f GDPR)
+                      </td>
+                    </tr>
+                    <tr className="border-b border-black/5">
+                      <td className="py-3 pr-4">Proposte degli organizzatori</td>
+                      <td className="py-3 pr-4">Esaminare la proposta e comunicarne l’esito</td>
                       <td className="py-3">
                         Legittimo interesse a gestire le richieste che ci invii
                         (art. 6.1.f GDPR)
@@ -238,6 +254,12 @@ export default function PrivacyPage() {
                   sito e ne fornisce le statistiche di traffico, aggregate e
                   senza cookie né identificatori persistenti.
                 </li>
+                <li><strong className="text-ink">Geoapify</strong> — fornisce la mappa
+                  e cerca gli indirizzi degli eventi su richiesta.</li>
+                <li><strong className="text-ink">Cloudflare Turnstile</strong> — verifica
+                  che gli invii del modulo provengano da una persona.</li>
+                <li><strong className="text-ink">Resend</strong> — invia le email di
+                  esito agli organizzatori e gli avvisi alla redazione.</li>
               </ul>
               <p>
                 Alcuni di questi fornitori possono trattare dati fuori
@@ -256,6 +278,12 @@ export default function PrivacyPage() {
                 di segnalazione restano nella nostra casella finché servono a
                 gestire la segnalazione e a tenere memoria delle sagre aggiunte;
                 puoi chiederne la cancellazione quando vuoi.
+              </p>
+              <p>
+                Conserviamo il recapito nel modulo fino all’esito della revisione.
+                I dati necessari a spedire l’email restano nella coda fino a 30 giorni
+                dopo l’invio. Gli invii da verificare restano disponibili alla
+                redazione per risolvere eventuali problemi di consegna.
               </p>
             </Section>
 

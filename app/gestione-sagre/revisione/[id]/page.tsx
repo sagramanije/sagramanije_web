@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { sessioneAdminValida } from "../../../../lib/admin-auth";
 import { fornitorePredefinitoProgramma } from "../../../../lib/programma-ai";
+import { leggiContattoProposta } from "../../../../lib/proposte-organizzatori";
 import { getSagraPreProdById } from "../../../../lib/sagre-pre-prod";
 import { Wordmark } from "../../../components/wordmark";
 import EliminaBozzaButton from "./elimina-bozza-button";
@@ -43,6 +44,7 @@ export default async function RevisioneSagraPage({ params }: Props) {
 
   const bozza = await getSagraPreProdById(idNumerico);
   if (!bozza) notFound();
+  const proposta = await leggiContattoProposta(idNumerico);
 
   return (
     <main className="min-h-svh px-4 py-6 sm:px-6 sm:py-10">
@@ -57,10 +59,10 @@ export default async function RevisioneSagraPage({ params }: Props) {
               <ArrowLeft aria-hidden size={16} />
               Revisione bozze
             </Link>
-            <EliminaBozzaButton
+            {!proposta && <EliminaBozzaButton
               preProdId={bozza.id}
               nomeSagra={bozza.nome_sagra}
-            />
+            />}
           </div>
           <h1 className="mt-2 font-title text-3xl leading-tight sm:text-4xl">
             {bozza.nome_sagra}
@@ -88,6 +90,21 @@ export default async function RevisioneSagraPage({ params }: Props) {
           </div>
         </header>
 
+        {proposta && (
+          <section aria-label="Contatto dell’organizzatore" className="mt-7 space-y-3 rounded-3xl bg-beige/60 p-4 text-sm sm:p-6">
+            <h2 className="font-title text-lg">Proposta da organizzatore</h2>
+            <p className="break-words">
+              {proposta.organizzatore ? `${proposta.organizzatore} · ` : ""}
+              <a className="font-bold text-primary-ink underline underline-offset-4" href={`mailto:${encodeURIComponent(proposta.email)}`}>
+                {proposta.email}
+              </a>
+            </p>
+            {proposta.indirizzo && <p className="break-words">Luogo indicato · {proposta.indirizzo}</p>}
+            <p className="text-muted">L’organizzatore riceverà un’email dopo la decisione.</p>
+            <EliminaBozzaButton preProdId={bozza.id} nomeSagra={bozza.nome_sagra} proposta />
+          </section>
+        )}
+
         {bozza.verifica_data_esito || bozza.verifica_data_fonte ? (
           <section className="mt-7 rounded-3xl bg-beige/60 p-4 text-sm sm:p-6">
             <p className="font-bold">Verifica delle date (dalla bozza)</p>
@@ -103,7 +120,8 @@ export default async function RevisioneSagraPage({ params }: Props) {
         ) : null}
 
         <section className="mt-7 rounded-3xl bg-surface p-4 shadow-sm sm:mt-7 sm:p-8">
-          <RevisioneForm bozza={bozza} fornitorePredefinito={fornitorePredefinitoProgramma()} />
+          <RevisioneForm bozza={bozza} fornitorePredefinito={fornitorePredefinitoProgramma()}
+            propostaOrganizzatore={Boolean(proposta)} haLocandinaProposta={Boolean(proposta?.ha_locandina)} />
         </section>
       </div>
     </main>

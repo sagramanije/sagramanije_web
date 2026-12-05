@@ -60,6 +60,11 @@ export default function ListaRevisione({ righe }: { righe: SagraPreProdRiga[] })
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-title text-lg">{r.nome_sagra}</span>
+                  {r.da_organizzatore && (
+                    <span className="rounded-full bg-beige px-2.5 py-1 text-[11px] font-bold text-ink">
+                      Proposta da organizzatore
+                    </span>
+                  )}
                   {r.gia_presente ? (
                     <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary-ink">
                       Già presente in sagre

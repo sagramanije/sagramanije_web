@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ORGANIZZATORI_PATH } from "../../lib/organizzatori";
 import { MERCATINI_PATH } from "../../lib/site";
 import { EMAIL } from "../data";
 import { Wordmark } from "./wordmark";
@@ -16,6 +17,7 @@ export default function SiteFooter() {
             Calendario delle sagre in Abruzzo
           </Link>
           <Link href={MERCATINI_PATH} className="text-sm font-semibold text-muted hover:text-ink">Mercatini di Natale in Abruzzo</Link>
+          <Link href={ORGANIZZATORI_PATH} className="text-sm font-semibold text-muted hover:text-ink">Per Pro Loco e organizzatori</Link>
           <Link href="/fornacella" className="text-sm font-semibold text-muted hover:text-ink">Gioca a La Fornacella</Link>
         </div>
         <div className="flex flex-col gap-1 text-sm text-muted sm:items-end">

@@ -1,10 +1,12 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { sessioneAdminValida } from "../../../lib/admin-auth";
 import { conConnessioneDb } from "../../../lib/db";
+import { inviaEmailOrganizzatori } from "../../../lib/email-organizzatori";
 import {
   caricaLocandina,
   eliminaLocandinaDaMinio,
@@ -23,6 +25,11 @@ import {
 } from "../../../lib/programma-voci";
 import { estraiImmagineDaLinkSocial } from "../../../lib/social-image-extractor";
 import {
+  leggiContattoProposta,
+  leggiLocandinaProposta,
+  registraEsitoProposta,
+} from "../../../lib/proposte-organizzatori";
+import {
   coordinata,
   dataIso,
   ErroreValidazione,
@@ -38,6 +45,19 @@ export type StatoAzione = {
 
 /** Prefisso dei campi del programma nel form di revisione. */
 const PREFISSO_PROGRAMMA = "att_";
+
+async function bloccaBozza(connessione: PoolConnection, id: number) {
+  const [[bozza]] = await connessione.execute<(RowDataPacket & {
+    locandina: string | null;
+    nome_sagra: string;
+    category: string | null;
+  })[]>(
+    "SELECT locandina, nome_sagra, category FROM sagre_pre_prod WHERE id = ? FOR UPDATE",
+    [id],
+  );
+  if (!bozza) throw new ErroreValidazione("La bozza è già stata elaborata. Aggiorna la lista di revisione.");
+  return bozza;
+}
 
 /**
  * Convalida una bozza: inserisce i dati (validati) in sagre, l'eventuale
@@ -99,33 +119,42 @@ export async function convalidaSagra(
       throw new ErroreValidazione("La categoria selezionata non è valida.");
     }
 
-    const valori = [
-      randomBytes(32).toString("hex"),
-      nomeSagra,
-      dataInizio,
-      dataFine,
-      citta,
-      provincia,
-      coordinata(formData, "lat", -90, 90),
-      coordinata(formData, "leng", -180, 180),
-      url(formData, "locandina", true),
-      url(formData, "link_pagina_ufficiale", false),
-      categoria,
-      testo(formData, "descrizione", 20_000),
-      ora(formData),
-      "Abruzzo",
-    ];
+    const locandina = url(formData, "locandina", true);
+    const lat = coordinata(formData, "lat", -90, 90);
+    const leng = coordinata(formData, "leng", -180, 180);
+    const linkUfficiale = url(formData, "link_pagina_ufficiale", false);
+    const descrizione = testo(formData, "descrizione", 20_000);
+    const orario = ora(formData);
 
-    await conConnessioneDb(async (connessione) => {
+    const notifica = await conConnessioneDb(async (connessione) => {
       await connessione.beginTransaction();
+      let locandinaPubblicata: string | null = null;
+      let commitIniziato = false;
       try {
+        await bloccaBozza(connessione, preProdId);
+        const proposta = await leggiContattoProposta(preProdId, connessione);
+        if (proposta?.ha_locandina && !locandina && formData.get("ignora_locandina_proposta") !== "on") {
+          const foto = await leggiLocandinaProposta(preProdId, connessione);
+          if (foto) {
+            try {
+              locandinaPubblicata = await caricaLocandina(foto, "image/webp", "minio");
+            } catch {
+              console.error("Caricamento locandina proposta fallito", preProdId);
+              throw new ErroreValidazione("Caricamento della locandina fallito. Riprova oppure escludila prima di approvare.");
+            }
+          }
+        }
         const [inserimento] = await connessione.execute<ResultSetHeader>(
           `INSERT INTO sagre (
             event_key, nome_sagra, data_inizio, data_fine, citta, provincia,
             lat, leng, locandina, link_pagina_ufficiale, category, descrizione,
             ora_inizio, regione
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          valori,
+          [
+            randomBytes(32).toString("hex"), nomeSagra, dataInizio, dataFine,
+            citta, provincia, lat, leng, locandinaPubblicata ?? locandina,
+            linkUfficiale, categoria, descrizione, orario, "Abruzzo",
+          ],
         );
 
         if (voci.length > 0) {
@@ -149,12 +178,24 @@ export async function convalidaSagra(
           );
         }
 
+        const idNotifica = proposta
+          ? await registraEsitoProposta(connessione, proposta, nomeSagra!, categoria, true)
+          : null;
+        commitIniziato = true;
         await connessione.commit();
+        return idNotifica;
       } catch (errore) {
         await connessione.rollback();
+        // Dopo un errore di rete sul commit il file potrebbe essere già
+        // referenziato dall'evento pubblicato. In quel caso si conserva.
+        if (locandinaPubblicata && !commitIniziato) {
+          const daEliminare = locandinaPubblicata;
+          after(() => eliminaLocandinaDaMinio(daEliminare));
+        }
         throw errore;
       }
     });
+    if (notifica) after(() => inviaEmailOrganizzatori(notifica));
   } catch (errore) {
     if (errore instanceof ErroreValidazione) {
       return { esito: "errore", messaggio: errore.message };
@@ -175,6 +216,17 @@ export async function eliminaBozza(
   _stato: StatoAzione,
   formData: FormData,
 ): Promise<StatoAzione> {
+  return chiudiBozza(formData, false);
+}
+
+export async function rifiutaProposta(
+  _stato: StatoAzione,
+  formData: FormData,
+): Promise<StatoAzione> {
+  return chiudiBozza(formData, true);
+}
+
+async function chiudiBozza(formData: FormData, rifiuto: boolean): Promise<StatoAzione> {
   if (!(await sessioneAdminValida())) {
     return {
       esito: "errore",
@@ -188,34 +240,33 @@ export async function eliminaBozza(
   }
 
   try {
-    let locandinaDaEliminare: string | null = null;
-
-    const [risultato] = await conConnessioneDb(async (connessione) => {
-      const [righe] = await connessione.execute<(RowDataPacket & { locandina: string | null })[]>(
-        "SELECT locandina FROM sagre_pre_prod WHERE id = ?",
-        [preProdId],
-      );
-      locandinaDaEliminare = righe[0]?.locandina ?? null;
-
-      return connessione.execute<ResultSetHeader>(
-        "DELETE FROM sagre_pre_prod WHERE id = ?",
-        [preProdId],
-      );
+    const motivo = rifiuto ? testo(formData, "motivazione", 500) : null;
+    const { locandinaDaEliminare, notifica } = await conConnessioneDb(async (connessione) => {
+      await connessione.beginTransaction();
+      try {
+        const bozza = await bloccaBozza(connessione, preProdId);
+        const proposta = await leggiContattoProposta(preProdId, connessione);
+        if (Boolean(proposta) !== rifiuto) {
+          throw new ErroreValidazione("L’azione selezionata non è disponibile per questa bozza.");
+        }
+        const notifica = proposta
+          ? await registraEsitoProposta(connessione, proposta, bozza.nome_sagra, bozza.category, false, motivo)
+          : null;
+        await connessione.execute("DELETE FROM sagre_pre_prod WHERE id = ?", [preProdId]);
+        await connessione.commit();
+        return { locandinaDaEliminare: bozza.locandina, notifica };
+      } catch (errore) {
+        await connessione.rollback();
+        throw errore;
+      }
     });
 
-    if (risultato.affectedRows === 0) {
-      return {
-        esito: "errore",
-        messaggio:
-          "La bozza risulta già rimossa: forse eliminata da un'altra sessione.",
-      };
-    }
-
-    // Se la bozza aveva una locandina salvata su MinIO, la eliminiamo
+    if (notifica) after(() => inviaEmailOrganizzatori(notifica));
     if (locandinaDaEliminare) {
       await eliminaLocandinaDaMinio(locandinaDaEliminare);
     }
   } catch (errore) {
+    if (errore instanceof ErroreValidazione) return { esito: "errore", messaggio: errore.message };
     console.error("Eliminazione bozza fallita", errore);
     return {
       esito: "errore",

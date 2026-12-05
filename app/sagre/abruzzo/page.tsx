@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ORGANIZZATORI_PATH } from "../../../lib/organizzatori";
 import Link from "next/link";
 import EventCard from "../../components/event-card";
 import RouletteSagra from "../../components/roulette-sagra";
@@ -212,6 +213,12 @@ export default async function SagreAbruzzoPage() {
               Segnalacela
             </a>{" "}
             e la aggiungiamo al calendario e all&apos;app.
+          </p>
+          <p className="mt-3 text-muted">
+            Fai parte di una Pro Loco o organizzi un evento?{" "}
+            <Link href={ORGANIZZATORI_PATH} className="font-bold text-primary-ink hover:underline">
+              Proponi il tuo evento gratuitamente
+            </Link>
           </p>
         </section>
       </main>

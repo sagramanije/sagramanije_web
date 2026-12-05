@@ -19,6 +19,7 @@
 
 # production
 /build
+/db/migrations/001-proposte-organizzatori.sql
 
 # misc
 .DS_Store

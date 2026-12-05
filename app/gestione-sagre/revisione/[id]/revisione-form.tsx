@@ -27,9 +27,11 @@ const LABEL = "text-sm font-bold";
 const CATEGORIE = ["sagra", "Evento", "Mercatini", "Altro"];
 const PROVINCE = ["AQ", "CH", "PE", "TE"];
 
-export default function RevisioneForm({ bozza, fornitorePredefinito }: {
+export default function RevisioneForm({ bozza, fornitorePredefinito, propostaOrganizzatore, haLocandinaProposta }: {
   bozza: SagraPreProd;
   fornitorePredefinito: FornitoreProgramma;
+  propostaOrganizzatore: boolean;
+  haLocandinaProposta: boolean;
 }) {
   const [stato, azione] = useActionState(convalidaSagra, STATO_INIZIALE);
 
@@ -314,6 +316,19 @@ export default function RevisioneForm({ bozza, fornitorePredefinito }: {
       <fieldset className="space-y-5 border-t border-beige pt-7">
         <legend className="font-title text-xl">Contenuti e collegamenti</legend>
 
+        {haLocandinaProposta && (
+          <div className="space-y-3 rounded-2xl border border-beige bg-beige/30 p-3">
+            <p className="text-sm font-bold">Locandina inviata dall’organizzatore</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/gestione-sagre/revisione/${bozza.id}/locandina`} alt={`Locandina per ${bozza.nome_sagra}`}
+              className="max-h-96 w-auto max-w-full rounded-xl object-contain" />
+            <p className="text-sm text-muted">Se indichi un URL qui sotto, verrà usata quella locandina.</p>
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" name="ignora_locandina_proposta" /> Escludi la locandina proposta
+            </label>
+          </div>
+        )}
+
         <div>
           <label htmlFor="locandina" className={LABEL}>
             URL della locandina
@@ -461,7 +476,7 @@ export default function RevisioneForm({ bozza, fornitorePredefinito }: {
           l’eventuale programma in attivita) e la rimuove da sagre_pre_prod.
         </p>
         <SubmitButton pendingLabel="Convalida…" disabled={analisiProgrammaInCorso}>
-          Convalida e trasferisci in sagre
+          {propostaOrganizzatore ? "Approva e pubblica" : "Convalida e trasferisci in sagre"}
         </SubmitButton>
       </div>
     </form>

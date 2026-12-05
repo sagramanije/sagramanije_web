@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sessioneAdminValida } from "../../../lib/admin-auth";
+import { statoEmailOrganizzatori } from "../../../lib/email-organizzatori";
 import { getSagrePreProd } from "../../../lib/sagre-pre-prod";
 import { Wordmark } from "../../components/wordmark";
 import ListaRevisione from "./lista-revisione";
@@ -26,7 +27,7 @@ export default async function RevisioneSagrePage() {
     redirect("/gestione-sagre");
   }
 
-  const righe = await getSagrePreProd();
+  const [righe, email] = await Promise.all([getSagrePreProd(), statoEmailOrganizzatori()]);
 
   return (
     <main className="min-h-svh px-4 py-6 sm:px-6 sm:py-10">
@@ -50,6 +51,12 @@ export default async function RevisioneSagrePage() {
                   ? "Nessuna bozza in attesa di revisione."
                   : `${righe.length} ${righe.length === 1 ? "bozza" : "bozze"} da sagre_pre_prod in attesa di convalida.`}
               </p>
+              {email && (
+                <p className="mt-2 text-sm text-muted">
+                  Email organizzatori · {email.inAttesa} in coda · {email.inviate} inviate
+                  {email.daVerificare > 0 && <strong className="text-primary-ink"> · {email.daVerificare} da verificare</strong>}
+                </p>
+              )}
             </div>
           </div>
         </header>
