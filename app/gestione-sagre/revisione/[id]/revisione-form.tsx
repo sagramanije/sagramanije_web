@@ -8,6 +8,7 @@ import {
   ImageDown,
   Loader2,
 } from "lucide-react";
+import { CATEGORIE_EVENTO, categoriaStandard, formatCategoria } from "../../../../lib/categorie-eventi";
 import type { SagraPreProd } from "../../../../lib/sagre-pre-prod";
 import type { DestinazioneLocandina } from "../../../../lib/locandina-storage";
 import type { FornitoreProgramma } from "../../../../lib/programma-ai";
@@ -25,7 +26,6 @@ const STATO_INIZIALE: StatoAzione = { esito: "idle", messaggio: "" };
 const INPUT =
   "mt-2 min-h-12 w-full rounded-2xl border border-beige bg-white px-4 py-3 outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
 const LABEL = "text-sm font-bold";
-const CATEGORIE = ["sagra", "Evento", "Mercatini", "Altro"];
 const PROVINCE = ["AQ", "CH", "PE", "TE"];
 
 export default function RevisioneForm({ bozza, fornitorePredefinito, propostaOrganizzatore, haLocandinaProposta, programmaProposto }: {
@@ -96,10 +96,9 @@ export default function RevisioneForm({ bozza, fornitorePredefinito, propostaOrg
     }
   }
 
-  const categoriaMatch = CATEGORIE.find(
-    (c) => c.toLowerCase() === (bozza.category ?? "").toLowerCase(),
-  );
-  const categoria = categoriaMatch ?? "sagra";
+  const categoriaPredefinita = categoriaStandard(bozza.category);
+  const categoriaPersonalizzata = categoriaPredefinita ? "" : formatCategoria(bozza.category ?? "");
+  const categoria = categoriaPredefinita ?? (categoriaPersonalizzata || "Sagra");
   const [citta, setCitta] = useState(bozza.citta ?? "");
   const [provinciaSelezionata, setProvinciaSelezionata] = useState(
     PROVINCE.includes(bozza.provincia ?? "") ? (bozza.provincia as string) : "",
@@ -216,10 +215,12 @@ export default function RevisioneForm({ bozza, fornitorePredefinito, propostaOrg
               defaultValue={categoria}
               className={INPUT}
             >
-              <option value="sagra">Sagra</option>
-              <option value="Evento">Evento</option>
-              <option value="Mercatini">Mercatini</option>
-              <option value="Altro">Altro</option>
+              {CATEGORIE_EVENTO.map((opzione) => (
+                <option key={opzione} value={opzione}>{opzione}</option>
+              ))}
+              {categoriaPersonalizzata && (
+                <option value={categoriaPersonalizzata}>{categoriaPersonalizzata}</option>
+              )}
             </select>
           </div>
         </div>

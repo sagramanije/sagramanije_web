@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import { CATEGORIE_EVENTO } from "../../lib/categorie-eventi";
 import { salvaSagra, analizzaSagra, type StatoAzione } from "./actions";
 import SubmitButton from "./submit-button";
 import { Wand2 } from "lucide-react";
@@ -172,10 +173,9 @@ export default function SagraForm() {
               defaultValue="Sagra"
               className={INPUT}
             >
-              <option value="Sagra">Sagra</option>
-              <option value="Evento">Evento</option>
-              <option value="Mercatini">Mercatini</option>
-              <option value="Altro">Altro</option>
+              {CATEGORIE_EVENTO.map((categoria) => (
+                <option key={categoria} value={categoria}>{categoria}</option>
+              ))}
             </select>
           </div>
         </div>

@@ -5,6 +5,7 @@ import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/prom
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sessioneAdminValida } from "../../../lib/admin-auth";
+import { categoriaStandard, formatCategoria } from "../../../lib/categorie-eventi";
 import { conConnessioneDb } from "../../../lib/db";
 import { inviaEmailOrganizzatori } from "../../../lib/email-organizzatori";
 import {
@@ -103,21 +104,9 @@ export async function convalidaSagra(
       throw new ErroreValidazione("La provincia selezionata non è valida.");
     }
 
-    const categoria = testo(formData, "category", 100) ?? "sagra";
-    if (
-      ![
-        "sagra",
-        "Evento",
-        "Mercatini",
-        "Altro",
-        "Sagra",
-        "mercatini",
-        "evento",
-        "altro",
-      ].includes(categoria)
-    ) {
-      throw new ErroreValidazione("La categoria selezionata non è valida.");
-    }
+    const categoriaRicevuta = formData.get("category");
+    const selezione = (typeof categoriaRicevuta === "string" && categoriaRicevuta.trim()) || "Sagra";
+    const categoriaPredefinita = categoriaStandard(selezione);
 
     const locandina = url(formData, "locandina", true);
     const lat = coordinata(formData, "lat", -90, 90);
@@ -131,7 +120,12 @@ export async function convalidaSagra(
       let locandinaPubblicata: string | null = null;
       let commitIniziato = false;
       try {
-        await bloccaBozza(connessione, preProdId);
+        const bozza = await bloccaBozza(connessione, preProdId);
+        const categoriaBozza = formatCategoria(bozza.category ?? "");
+        const categoria = categoriaPredefinita ?? (selezione === categoriaBozza ? categoriaBozza : null);
+        if (!categoria) {
+          throw new ErroreValidazione("La categoria selezionata non è valida.");
+        }
         const proposta = await leggiContattoProposta(preProdId, connessione);
         if (proposta?.ha_locandina && !locandina && formData.get("ignora_locandina_proposta") !== "on") {
           const foto = await leggiLocandinaProposta(preProdId, connessione);

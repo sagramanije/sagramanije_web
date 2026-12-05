@@ -1,5 +1,6 @@
 import { Calendar, MapPin } from "lucide-react";
 import Link from "next/link";
+import { formatCategoria } from "../../lib/categorie-eventi";
 import type { Sagra } from "../../lib/sagre";
 import { eMercatino, formatIntervallo, locandinaProxyUrl } from "../../lib/sagre";
 import ImmagineFade from "./immagine-fade";
@@ -28,7 +29,7 @@ export default function EventCard({ sagra }: { sagra: Sagra }) {
         ) : null}
         <div className="relative flex items-start justify-between p-4">
           <span className="rounded-full bg-primary px-3 py-1 text-xs font-bold text-white">
-            {eMercatino(sagra) ? "Mercatino" : sagra.category?.toLowerCase() ?? "sagra"}
+            {eMercatino(sagra) ? "Mercatino" : formatCategoria(sagra.category) || "Sagra"}
           </span>
         </div>
       </div>

@@ -12,6 +12,7 @@ import {
   passwordAdminValida,
   sessioneAdminValida,
 } from "../../lib/admin-auth";
+import { categoriaStandard } from "../../lib/categorie-eventi";
 import { db } from "../../lib/db";
 
 export type StatoAzione = {
@@ -156,13 +157,7 @@ export async function salvaSagra(
       throw new ErroreValidazione("La provincia selezionata non è valida.");
     }
 
-    const categoriaRicevuta = testo(formData, "category", 100) ?? "Sagra";
-    const categoria = {
-      sagra: "Sagra",
-      evento: "Evento",
-      mercatini: "Mercatini",
-      altro: "Altro",
-    }[categoriaRicevuta.toLowerCase()];
+    const categoria = categoriaStandard(testo(formData, "category", 100) ?? "Sagra");
     if (!categoria) {
       throw new ErroreValidazione("La categoria selezionata non è valida.");
     }

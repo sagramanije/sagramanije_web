@@ -10,6 +10,7 @@ export type Appuntamento = {
   citta: string | null;
   provincia: string;
   tipo: "Sagra" | "Mercatino" | "Evento";
+  categoria: string;
   giorno: number | null;
   mese: string;
   date: string;
@@ -153,7 +154,7 @@ export default function Agenda({ eventi, province, disponibile }: Props) {
             <span aria-hidden className="flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-beige bg-surface text-primary-ink">
               {e.giorno ? <><b className="font-title text-2xl leading-none">{e.giorno}</b><span className="mt-1 text-xs uppercase">{e.mese}</span></> : <CalendarDays size={20} />}
             </span>
-            <span className="min-w-0"><span className="text-xs font-bold uppercase tracking-wide text-primary-ink">{e.tipo}</span>
+            <span className="min-w-0"><span className="text-xs font-bold tracking-wide text-primary-ink">{e.categoria}</span>
               <span className="block font-title text-xl leading-tight font-bold group-hover:underline">{e.titolo}</span>
               <span className="mt-1 block text-sm text-muted">{[e.citta, e.provincia].filter(Boolean).join(" · ")} {e.citta && "—"} {e.date}</span>
             </span>
