@@ -333,11 +333,10 @@ export default function PrivacyPage() {
 
             <Section id="cookie" title="8. Cookie">
               <p>
-                Quando avvii La Fornacella, il sito assegna al browser un codice casuale
-                in un cookie tecnico che dura un anno. Il record personale resta sul
-                dispositivo. Se premi “Pubblica il punteggio”, il server verifica le
-                mosse e conserva il miglior risultato del mese con il tuo soprannome e
-                il codice del giocatore. La classifica e il podio mostrano soprannome e punti.
+                Se hai giocato a La Fornacella, il browser può ancora conservare
+                il record personale e, fino a un anno dall&apos;ultima partita, il
+                cookie tecnico con il tuo codice giocatore. I punteggi pubblicati
+                sono stati salvati con il soprannome e il codice del giocatore.
               </p>
               <p>
                 L&apos;app non usa cookie. Questo sito non usa cookie di
